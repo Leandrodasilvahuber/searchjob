@@ -60,6 +60,8 @@ public class Orquestrador {
     private final Deque<Evento> log = new ArrayDeque<>();
     private Thread thread;
     private final Set<String> bloqueados = new HashSet<>();
+    /** Firefox da sessão em andamento (null parado): o botão "Navegador oculto" do painel vale na hora. */
+    private volatile NavegadorFirefox navegador;
 
     public Orquestrador(KvRepo kv, CandidaturaRepo candidaturas, CvRepo cvs, FiltroVaga filtro, EscolhaCv escolhaCv,
                         SituacaoService situacoes, IaClient ia, CvContexto cvContexto, Aviso aviso,
@@ -99,6 +101,12 @@ public class Orquestrador {
         return e == null ? null : new Chamado("PENDENCIA", e.portal(), "", e.pergunta().replace(Checkboxes.MARCADOR, "") + " — responda em Pendências");
     }
 
+    /** Liga/desliga o navegador oculto da sessão em andamento (o kv já foi gravado pelo painel). */
+    public void navegadorOculto(boolean ligado) {
+        NavegadorFirefox n = navegador;
+        if (n != null) n.ocultar(ligado);
+    }
+
     /** Decisão do usuário para o chamado aberto: "continuar" (já logou/resolveu) ou "pular". */
     public void decidir(String decisao) {
         if (chamado == null && "pular".equals(decisao)) situacoes.pularEspera();
@@ -125,6 +133,9 @@ public class Orquestrador {
         }
         decisoes.clear();
         chamado = c;
+        // login/CAPTCHA/ação manual se resolvem na janela do Firefox: com o navegador oculto, ela aparece agora
+        NavegadorFirefox janela = c.tipo().equals("PENDENCIA") ? null : navegador;
+        if (janela != null) janela.mostrar();
         registrar("aguardando", (c.tipo().equals("LOGIN")
                 ? "não logado em " + c.portal() + ", aguardando você entrar" : "vaga aguardando intervenção: pendência em " + c.portal())
                 + " (" + c.motivo() + ")", c.tipo());
@@ -148,6 +159,7 @@ public class Orquestrador {
             return "pular";
         } finally {
             chamado = null;
+            if (janela != null) janela.esconder();
         }
     }
 
@@ -464,10 +476,17 @@ public class Orquestrador {
 
     private void executar(boolean full) {
         NavegadorFirefox navegador = new NavegadorFirefox();
+        navegador.ocultar(kv.booleano(KvRepo.CONFIG, "navegador_oculto", false));
+        this.navegador = navegador;
         List<PortalDriver> drivers = new ArrayList<>();
         try {
             // portais fixos (os de Portais e IA, na ordem de lá); sem login configurado o portal fica de fora
+            Set<String> fora = portais.foraDaBusca();
             for (PortalRepo.Portal p : portais.todos()) {
+                if (fora.contains(p.chave())) {
+                    registrar(p.nome() + ": desmarcado no painel — fora da busca");
+                    continue;
+                }
                 if (!configurado(p)) {
                     registrar(p.nome() + ": sem login configurado em Portais e IA — pulado");
                     continue;
@@ -545,6 +564,7 @@ public class Orquestrador {
         } finally {
             drivers.forEach(PortalDriver::fechar);
             navegador.fechar();
+            this.navegador = null;
             rodando = false;
         }
     }

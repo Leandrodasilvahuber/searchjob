@@ -105,6 +105,7 @@ public class MdImporter {
         padrao(KvRepo.CONFIG, "max_vagas", "30");
         padrao(KvRepo.CONFIG, "nao_interagir", "false");
         padrao(KvRepo.CONFIG, "relatorio_desktop", "false");
+        padrao(KvRepo.CONFIG, "navegador_oculto", "false");
     }
 
     private void padrao(String tabela, String chave, String valor) {

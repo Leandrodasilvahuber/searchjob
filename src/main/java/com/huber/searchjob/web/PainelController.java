@@ -3,6 +3,7 @@ package com.huber.searchjob.web;
 import com.huber.searchjob.db.CandidaturaRepo;
 import com.huber.searchjob.db.IaProvedorRepo;
 import com.huber.searchjob.db.KvRepo;
+import com.huber.searchjob.db.PortalRepo;
 import com.huber.searchjob.db.SituacaoRepo;
 import com.huber.searchjob.engine.Encerramento;
 import com.huber.searchjob.engine.IaClient;
@@ -27,9 +28,12 @@ public class PainelController {
     private final Encerramento encerramento;
     private final SituacaoService situacaoService;
     private final IaProvedorRepo provedores;
+    private final PortalRepo portais;
 
     public PainelController(Orquestrador orq, KvRepo kv, SituacaoRepo situacoes, CandidaturaRepo candidaturas,
-                            IaClient ia, Encerramento encerramento, SituacaoService situacaoService, IaProvedorRepo provedores) {
+                            IaClient ia, Encerramento encerramento, SituacaoService situacaoService, IaProvedorRepo provedores,
+                            PortalRepo portais) {
+        this.portais = portais;
         this.provedores = provedores;
         this.situacaoService = situacaoService;
         this.encerramento = encerramento;
@@ -45,9 +49,12 @@ public class PainelController {
         m.addAttribute("estado", orq.estado());
         m.addAttribute("iaConfigurada", ia.configurado());
         m.addAttribute("provedores", provedores.resumos());
+        m.addAttribute("portais", portais.todos());
+        m.addAttribute("foraDaBusca", portais.foraDaBusca());
         m.addAttribute("dryRun", Boolean.parseBoolean(kv.get(KvRepo.CONFIG, "dry_run", "true")));
         m.addAttribute("relatorio", kv.booleano(KvRepo.CONFIG, "relatorio_desktop", false));
         m.addAttribute("naoInteragir", kv.booleano(KvRepo.CONFIG, "nao_interagir", false));
+        m.addAttribute("navegadorOculto", kv.booleano(KvRepo.CONFIG, "navegador_oculto", false));
         m.addAttribute("pendencias", pendencias());
         m.addAttribute("pagina", "painel");
         return "painel";
@@ -63,6 +70,7 @@ public class PainelController {
     @PostMapping("/iniciar")
     public String iniciar() {
         if (!ia.configurado()) return "redirect:/?semIa";
+        if (!portais.algumNaBusca()) return "redirect:/?semPortal";
         orq.iniciar();
         return "redirect:/";
     }
@@ -71,6 +79,7 @@ public class PainelController {
     @PostMapping("/iniciar-full")
     public String iniciarFull() {
         if (!ia.configurado()) return "redirect:/?semIa";
+        if (!portais.algumNaBusca()) return "redirect:/?semPortal";
         orq.iniciar(true);
         return "redirect:/";
     }
@@ -113,6 +122,13 @@ public class PainelController {
         return "redirect:/";
     }
 
+    /** Marca/desmarca o portal na busca (checkboxes do topo do painel); vale a partir da próxima sessão. */
+    @PostMapping("/portal/{chave}/busca")
+    public String portalBusca(@org.springframework.web.bind.annotation.PathVariable String chave, @RequestParam boolean ligado) {
+        if (!orq.estado().rodando()) portais.buscar(chave, ligado);
+        return "redirect:/";
+    }
+
     @PostMapping("/dryrun")
     public String dryRun(@RequestParam boolean ligado) {
         kv.put(KvRepo.CONFIG, "dry_run", String.valueOf(ligado));
@@ -122,6 +138,13 @@ public class PainelController {
     @PostMapping("/naointeragir")
     public String naoInteragir(@RequestParam boolean ligado) {
         kv.put(KvRepo.CONFIG, "nao_interagir", String.valueOf(ligado));
+        return "redirect:/";
+    }
+
+    @PostMapping("/navegadoroculto")
+    public String navegadorOculto(@RequestParam boolean ligado) {
+        kv.put(KvRepo.CONFIG, "navegador_oculto", String.valueOf(ligado));
+        orq.navegadorOculto(ligado);
         return "redirect:/";
     }
 

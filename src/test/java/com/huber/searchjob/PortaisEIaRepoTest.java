@@ -52,6 +52,22 @@ class PortaisEIaRepoTest extends BaseIT {
     }
 
     @Test
+    void linkedinComecaForaDaBuscaEOsPortaisLigamEDesligam() {
+        kv.remover(KvRepo.CONFIG, PortalRepo.FORA_DA_BUSCA);
+        assertEquals(java.util.Set.of("linkedin"), portais.foraDaBusca(), "sem nada salvo o LinkedIn fica de fora");
+        assertTrue(portais.buscar("Sólides", false), "nome de exibição vira a chave sem acento");
+        assertEquals(java.util.Set.of("linkedin", "solides"), portais.foraDaBusca());
+        assertTrue(portais.buscar("linkedin", true));
+        assertEquals(java.util.Set.of("solides"), portais.foraDaBusca());
+        assertFalse(portais.buscar("inexistente", false), "portal não cadastrado é ignorado");
+        assertEquals(java.util.Set.of("solides"), portais.foraDaBusca());
+        assertTrue(portais.algumNaBusca());
+        portais.todos().forEach(p -> portais.buscar(p.chave(), false));
+        assertFalse(portais.algumNaBusca(), "tudo desmarcado: a busca não inicia");
+        kv.remover(KvRepo.CONFIG, PortalRepo.FORA_DA_BUSCA);
+    }
+
+    @Test
     void primeiraSubidaTrazOsProvedoresDaConfigEApagaAsChavesAntigas() {
         jdbc.sql("DELETE FROM ia_provedor").update();
         kv.put(KvRepo.CONFIG, "openrouter_chave", "sk-or");

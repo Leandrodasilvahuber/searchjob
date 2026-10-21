@@ -2,8 +2,10 @@ package com.huber.searchjob.db;
 
 import java.text.Normalizer;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.TreeSet;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
@@ -14,13 +16,17 @@ public class PortalRepo {
     public static final String LINKEDIN = "linkedin";
     public static final String PORTAL = "portal";
     public static final Set<String> MODOS = Set.of(GOOGLE, LINKEDIN, PORTAL);
+    /** Chave em config com os portais desmarcados no painel; o LinkedIn começa fora da busca. */
+    public static final String FORA_DA_BUSCA = "portais_fora_busca";
 
     public record Portal(String chave, String nome, String modoLogin) {}
 
     private final JdbcClient jdbc;
+    private final KvRepo kv;
 
-    public PortalRepo(JdbcClient jdbc) {
+    public PortalRepo(JdbcClient jdbc, KvRepo kv) {
         this.jdbc = jdbc;
+        this.kv = kv;
     }
 
     /** Cria os portais que faltam com o modo que entrou ao vivo em cada um; não mexe nos já configurados. */
@@ -54,6 +60,31 @@ public class PortalRepo {
         List<String> ordem = new ArrayList<>(List.of(GOOGLE, LINKEDIN, PORTAL));
         if (ordem.remove(modo)) ordem.add(0, modo);
         return ordem;
+    }
+
+    /** Portais desmarcados no painel: a sessão não busca neles. */
+    public Set<String> foraDaBusca() {
+        Set<String> fora = new HashSet<>();
+        for (String c : kv.get(KvRepo.CONFIG, FORA_DA_BUSCA, LINKEDIN).split(","))
+            if (!c.isBlank()) fora.add(chave(c));
+        return fora;
+    }
+
+    /** Se ao menos um portal cadastrado está marcado para a busca. */
+    public boolean algumNaBusca() {
+        Set<String> fora = foraDaBusca();
+        return todos().stream().anyMatch(p -> !fora.contains(p.chave()));
+    }
+
+    /** Marca ou desmarca o portal na busca; portal não cadastrado é ignorado e devolve false. */
+    public boolean buscar(String portal, boolean ligado) {
+        String c = chave(portal);
+        if (todos().stream().noneMatch(p -> p.chave().equals(c))) return false;
+        Set<String> fora = new TreeSet<>(foraDaBusca());
+        if (ligado) fora.remove(c);
+        else fora.add(c);
+        kv.put(KvRepo.CONFIG, FORA_DA_BUSCA, String.join(",", fora));
+        return true;
     }
 
     static String chave(String portal) {

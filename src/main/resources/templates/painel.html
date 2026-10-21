@@ -46,6 +46,15 @@
       <span class="tag" id="estado" th:text="${estado.rodando} ? 'rodando' : 'parado'">parado</span>
       <span class="mut" id="msg" th:text="${estado.mensagem}"></span>
     </div>
+    <div class="row portais-busca" title="Vale a partir da próxima sessão; com a busca rodando fica travado">
+      <span class="mut">Buscar em:</span>
+      <form th:each="p : ${portais}" th:action="@{/portal/{c}/busca(c=${p.chave})}" method="post">
+        <label class="pchip"><input type="checkbox" th:checked="${!foraDaBusca.contains(p.chave)}" th:disabled="${estado.rodando}"
+               onchange="this.form.ligado.value=this.checked; this.form.submit()">
+          <span th:text="${p.nome}">Gupy</span></label>
+        <input type="hidden" name="ligado"><!-- preenchido pelo onchange com o novo estado -->
+      </form>
+    </div>
   </div>
   <div class="stats" id="contadores">
     <div class="stat"><span class="ico">🔎</span><b id="c-processadas" th:text="${estado.processadas}">0</b><small>processadas</small></div>
@@ -78,6 +87,11 @@
       <label class="chave"><input type="checkbox" class="sw" th:checked="${naoInteragir}" onchange="document.getElementById('ni').value=this.checked; this.form.submit()">
         <span><b>Não interagir</b><small>pula a vaga em vez de me chamar; só avisa para logar</small></span></label>
       <input type="hidden" name="ligado" id="ni" th:value="${naoInteragir}">
+    </form>
+    <form th:action="@{/navegadoroculto}" method="post">
+      <label class="chave"><input type="checkbox" class="sw" th:checked="${navegadorOculto}" onchange="document.getElementById('no').value=this.checked; this.form.submit()">
+        <span><b>Navegador oculto</b><small>Firefox minimizado; aparece quando precisar de você</small></span></label>
+      <input type="hidden" name="ligado" id="no" th:value="${navegadorOculto}">
     </form>
     <form th:action="@{/relatorio}" method="post">
       <label class="chave"><input type="checkbox" class="sw" th:checked="${relatorio}" onchange="document.getElementById('rl').value=this.checked; this.form.submit()">
@@ -164,6 +178,11 @@
   .topo { justify-content:space-between; }
   .opcoes p { margin:2px 0 10px; font-size:14px; }
   .opcoes hr { border:0; border-top:1px solid var(--bd); margin:14px 0 10px; }
+  .portais-busca { margin-top:10px; }
+  .pchip { display:inline-flex; gap:6px; align-items:center; padding:4px 10px; border:1px solid var(--mut); border-radius:999px; cursor:pointer; }
+  .pchip:has(input:checked) { border-color:var(--ac); }
+  .pchip:has(input:disabled) { opacity:.6; cursor:not-allowed; }
+  .pchip input { padding:0; border:0; background:none; accent-color:var(--ac); }
   .chave { display:flex; gap:12px; align-items:center; padding:8px 0; cursor:pointer; }
   .chave span { display:flex; flex-direction:column; line-height:1.3; } .chave small { color:var(--mut); }
   input.sw { appearance:none; flex:none; width:40px; height:24px; padding:0; border-radius:999px; background:var(--bd); border:0; position:relative; cursor:pointer; transition:background .2s; }
@@ -210,6 +229,10 @@
     return false;
   }
   if (new URLSearchParams(location.search).has('semIa')) { history.replaceState(null, '', '/'); avisarSemIa(SEM_IA); }
+  if (new URLSearchParams(location.search).has('semPortal')) {
+    history.replaceState(null, '', '/');
+    avisarSemIa('Nenhum portal marcado em "Buscar em": marque ao menos um. A busca não vai rodar.');
+  }
   const $ = id => document.getElementById(id);
   const ROTULO = { info:'', encontrada:'🔎', aberta:'📂', preenchida:'✍️', enviada:'✅', aguardando:'⏸️', pulada:'⏭️', erro:'❌' };
   let ultimoLog = [];
@@ -263,6 +286,7 @@
       $('f-iniciar').hidden = e.rodando;
       $('f-full').hidden = e.rodando;
       $('f-parar').hidden = !e.rodando;
+      document.querySelectorAll('.portais-busca input[type=checkbox]').forEach(c => c.disabled = e.rodando);
       $('msg').textContent = e.mensagem;
       $('hero').classList.toggle('on', e.rodando);
       for (const k of ['processadas', 'enviadas', 'puladas', 'erros']) $('c-' + k).textContent = e[k];

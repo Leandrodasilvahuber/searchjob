@@ -160,7 +160,7 @@ class FormularioFirefoxE2ETest extends BaseIT {
             var ensaio = portal.candidatar(vaga("/vaga"), CV, true, () -> true);
             assertEquals(PortalDriver.Status.PRONTA_DRY_RUN, ensaio.status(), ensaio.motivo());
             var d = nav.driver();
-            assertEquals("8 anos", d.findElement(By.id("q")).getAttribute("value"));
+            assertEquals("8", d.findElement(By.id("q")).getAttribute("value"));
             assertEquals("Texto sob medida para a vaga", d.findElement(By.id("ap")).getAttribute("value"));
             assertFalse(d.findElement(By.tagName("body")).getText().contains("Candidatura enviada"),
                     "dry-run não pode clicar em enviar");

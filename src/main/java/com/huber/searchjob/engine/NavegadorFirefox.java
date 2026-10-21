@@ -12,6 +12,36 @@ import org.openqa.selenium.firefox.FirefoxOptions;
  */
 public class NavegadorFirefox {
     private WebDriver driver;
+    /** Navegador oculto (painel): a janela fica minimizada e só aparece quando o robô chama você. */
+    private volatile boolean oculto;
+
+    /** Liga/desliga o modo oculto; com o Firefox aberto, minimiza ou mostra a janela na hora. */
+    public synchronized void ocultar(boolean ligado) {
+        oculto = ligado;
+        if (ligado) esconder();
+        else mostrar();
+    }
+
+    /** Traz a janela para a frente (login, CAPTCHA, ação manual). Janela morta não derruba o chamado. */
+    public synchronized void mostrar() {
+        if (driver == null) return;
+        try {
+            driver.manage().window().maximize(); // no Firefox, restaura a janela minimizada
+            driver.switchTo().window(driver.getWindowHandle());
+        } catch (org.openqa.selenium.WebDriverException e) {
+            // sem janela para mostrar: o próximo driver() abre outra
+        }
+    }
+
+    /** Minimiza a janela de novo, se o modo oculto estiver ligado. */
+    public synchronized void esconder() {
+        if (driver == null || !oculto) return;
+        try {
+            driver.manage().window().minimize();
+        } catch (org.openqa.selenium.WebDriverException e) {
+            // sem janela para esconder
+        }
+    }
 
     public synchronized WebDriver driver() {
         if (driver != null) {
@@ -44,6 +74,7 @@ public class NavegadorFirefox {
                     if (!liberarPerfil(perfil)) throw e;
                     driver = new FirefoxDriver(org.openqa.selenium.firefox.GeckoDriverService.createDefaultService(), o, cliente);
                 }
+                esconder();
             } catch (Exception e) {
                 throw new IllegalStateException("Não foi possível abrir o Firefox: " + e.getMessage(), e);
             }

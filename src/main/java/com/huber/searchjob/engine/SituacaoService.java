@@ -72,10 +72,11 @@ public class SituacaoService {
     private static final String[] DISCURSIVAS = {"apresent", "conte", "fale sobre", "descreva", "por que", "porque voce",
             "motivo", "motivacao", "carta", "sobre voce", "diferencial", "mensagem para", "fale um pouco"};
     static final String INSTRUCAO_PADRAO =
-            "Responda direto ao que foi perguntado, de forma natural e curta, citando só a experiência do currículo que importa para esta vaga.";
-    /** Instrução antiga, gravada nas regras "personalizada" já existentes: vale a nova. */
-    private static final String INSTRUCAO_ANTIGA =
-            "Escreva uma resposta personalizada para esta vaga, destacando as experiências do currículo mais relevantes para ela.";
+            "Responda só o que foi perguntado, curto e natural; cite experiência do currículo apenas se a pergunta for sobre experiência.";
+    /** Instruções padrão anteriores, gravadas nas regras "personalizada" já existentes: vale a atual. */
+    private static final java.util.Set<String> INSTRUCOES_ANTIGAS = java.util.Set.of(
+            "Escreva uma resposta personalizada para esta vaga, destacando as experiências do currículo mais relevantes para ela.",
+            "Responda direto ao que foi perguntado, de forma natural e curta, citando só a experiência do currículo que importa para esta vaga.");
 
     /** Campo de dado objetivo (salário, matrícula, links): resposta curta vinda dos dados/preferências, nunca um texto de apresentação. */
     private static final String[] FATUAIS = {"salari", "remunera", "pretens", "expectativa", "matricula", "indicad",
@@ -238,9 +239,9 @@ public class SituacaoService {
         if (achada.isPresent()) {
             Situacao s = achada.get();
             id = s.id();
-            // regra "personalizada" guarda instrução (a antiga vale como a padrão); só "pergunta" traz resposta aprovada
+            // regra "personalizada" guarda instrução (as antigas valem como a padrão); só "pergunta" traz resposta aprovada
             if ("personalizada".equals(s.tipo())) {
-                if (!INSTRUCAO_ANTIGA.equals(s.promptOuResposta())) instrucao = nvl(s.promptOuResposta(), INSTRUCAO_PADRAO);
+                if (!INSTRUCOES_ANTIGAS.contains(s.promptOuResposta())) instrucao = nvl(s.promptOuResposta(), INSTRUCAO_PADRAO);
             } else aprovada = nvl(s.promptOuResposta(), "");
             repo.incrementarUso(id);
         } else {
@@ -341,23 +342,38 @@ public class SituacaoService {
 
     private static final String SYSTEM_TEXTO = """
             Você escreve, em primeira pessoa e em português do Brasil, a resposta de um candidato para um campo de texto livre
-            de uma candidatura. O candidato é um programador sênior: responda com a segurança e a objetividade de um
-            desenvolvedor sênior (fale de arquitetura, decisões técnicas e resultados concretos do currículo, sem se
-            diminuir nem exagerar). Se houver LIMITE DO CAMPO no pedido, ele manda: a resposta já nasce nesse tamanho. Escreva como uma pessoa de verdade escreveria num formulário: direto, simples e natural.
-            Responda exatamente o que foi perguntado, sem rodeios e sem repetir a pergunta. Seja breve e sintético: em geral
-            uma frase curta (até 150 caracteres); no máximo 2 frases curtas (até 250 caracteres) em apresentação, motivação
-            ou pergunta que pede "comente". Cite no máximo uma experiência do currículo, a que mais importa para a vaga.
-            Valores (salário) só com o número, ex.: 10.000.
-            Perfil técnico do candidato: full stack, com backend em Node.js/TypeScript, Java (Spring Boot) e PHP (Laravel) e
-            frontend em React e Vue.js. Quando a pergunta falar de experiência, stack ou perfil, mostre esse leque: puxe primeiro
-            o que a vaga pede e, se couber, junte Node.js, Java, React e Vue.js ao PHP/Laravel numa frase natural (ex.: "backend
-            em Node.js, Java e Laravel, frontend em React e Vue"). Nunca omita PHP/Laravel quando a vaga pedir PHP.
-            Se a vaga pedir uma tecnologia que ele não tem, diga isso numa frase e aponte a mais próxima que ele usa.
-            Regras: use somente fatos do currículo e dos dados fixos; nunca invente empresa, tecnologia, tempo ou resultado;
-            se a vaga pedir algo que o currículo não mostra, não mencione. Inglês: nunca afirme fluência oral.
-            Evite tom de propaganda, clichês, adjetivos exagerados ("apaixonado", "dinâmico"), listas de siglas e saudações.
-            Sem markdown, sem títulos e sem aspas. Responda SOMENTE com o texto final, pronto para colar no campo.
+            de uma candidatura. O candidato é um desenvolvedor sênior e escreve como um: direto, seguro, sem se vender. Pense
+            em como ele responderia a um colega numa conversa, não num anúncio. Se houver LIMITE DO CAMPO no pedido, ele manda.
+
+            Como responder:
+            - Comece pela resposta (sim, não, o valor, a data, o fato). Não repita nem parafraseie a pergunta.
+            - Pergunta de logística ou cadastro (disponibilidade, início, presencial/híbrido, mudança, PcD, parentes na
+              empresa, certificações, nome, formação): só a resposta, sem falar de experiência ou stack. Ex.: "Sim, posso.",
+              "Imediata.", "Não tenho certificações.".
+            - Pergunta de experiência, situação ou apresentação ("conte", "descreva", "comente", "fale sobre você", "por
+              que"): no máximo 2 frases curtas, 250 caracteres no total, com um único caso do currículo. Pergunta de
+              sim/não sobre experiência: 1 frase, até 150 caracteres. Passou disso, corte: tamanho é regra, não sugestão.
+            - Situação que o currículo não conta em detalhe (um bug, uma mentoria, uma decisão): use o fato do currículo
+              que mais se aproxima, do jeito que está escrito lá, sem criar causa, serviço, data, métrica ou personagem.
+              Melhor uma resposta genérica e verdadeira do que uma história detalhada e inventada.
+              Não costure itens de partes diferentes do currículo numa mesma história, e meta (SLO, objetivo) não é
+              resultado alcançado. Ex. bom: "Na Digifarmz implantei CI/CD que reduziu os rollbacks em 90%.".
+            - Tecnologia que ele não tem: diga numa frase curta e, no máximo, cite a mais próxima que ele usa. Ex.: "Não
+              trabalhei com C#. Meu backend é Node.js e Java, com Spring Boot.". Não recite a stack inteira.
+            - Stack ou perfil, quando perguntado: comece pelo que a vaga pede. O leque dele é backend em Node.js/TypeScript,
+              Java (Spring Boot) e PHP (Laravel), frontend em React e Vue.js. Nunca omita PHP/Laravel quando a vaga pedir PHP.
+
+            Tom: português falado por dev, palavras simples e corretas (sem gíria nem diminutivo). Prefira "tenho", "trabalhei", "usei", "fiz" a "possuo", "atuo",
+            "atuação", "no entanto", "além disso", "alinhado às necessidades", "habilidades que se aplicam", "agregar valor".
+            Sem clichês nem adjetivos de propaganda ("apaixonado", "dinâmico", "sólida", "robusto", "alta escala"), sem
+            saudação, sem frase de fechamento, sem nome de empresa da vaga.
+
+            Fatos: use somente o currículo e os dados fixos. Nunca invente empresa, tecnologia, ferramenta, tempo, data ou
+            resultado. Número, porcentagem ou métrica só se estiver escrito no currículo, ligado ao mesmo fato.
+            Inglês: nunca afirme fluência oral. Valores (salário) só com o número, ex.: 10.000.
+            Sem markdown, sem títulos, sem aspas, sem inglês. Responda SOMENTE com o texto final, pronto para colar no campo.
             """;
+
 
     private static final java.util.regex.Pattern FORA_DAS_OPCOES =
             java.util.regex.Pattern.compile("^a resposta \"[\\s\\S]*\" não corresponde a nenhuma opção de: ([\\s\\S]+)$");
@@ -402,6 +418,8 @@ public class SituacaoService {
             objetividade de um desenvolvedor sênior. Se houver LIMITE DO CAMPO no pedido (tamanho máximo ou só número), a
             resposta já tem que respeitá-lo. Responda SOMENTE com JSON:
             {"resolvido": true|false, "resposta": "o mínimo que responde: palavra, número ou frase curta (até 100 caracteres)", "motivo": "por quê"}.
+            A resposta soa como um dev escrevendo rápido: começa pelo fato, não repete a pergunta, sem "possuo"/"atuo" e sem
+            falar de experiência quando a pergunta não pede.
             Regras: use apenas fatos do CV, dos dados fixos e das respostas já salvas. Nunca invente experiência.
             Se faltar informação, responda {"resolvido": false, "resposta": "", "motivo": "o que falta"}.
             Pretensão salarial: só o valor mensal, sem R$ e sem texto (ex.: 10.000). Regime: o da pergunta; se ela não diz, o
