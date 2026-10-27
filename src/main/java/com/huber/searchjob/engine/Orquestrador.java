@@ -3,7 +3,6 @@ package com.huber.searchjob.engine;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.huber.searchjob.db.CandidaturaRepo;
 import com.huber.searchjob.db.Cv;
-import com.huber.searchjob.db.CredencialRepo;
 import com.huber.searchjob.db.PortalRepo;
 import com.huber.searchjob.db.CvRepo;
 import com.huber.searchjob.db.KvRepo;
@@ -34,7 +33,6 @@ public class Orquestrador {
     private final CvContexto cvContexto;
     private final Aviso aviso;
     private final FabricaDrivers fabrica;
-    private final CredencialRepo credenciais;
     private final PortalRepo portais;
 
     /** Pedido de ajuda que pausa a sessão: {@code tipo} é LOGIN (login/CAPTCHA), PENDENCIA (pergunta a responder em Pendências) ou MANUAL (ação na janela do Firefox, ex.: teste do portal). */
@@ -65,9 +63,8 @@ public class Orquestrador {
 
     public Orquestrador(KvRepo kv, CandidaturaRepo candidaturas, CvRepo cvs, FiltroVaga filtro, EscolhaCv escolhaCv,
                         SituacaoService situacoes, IaClient ia, CvContexto cvContexto, Aviso aviso,
-                        FabricaDrivers fabrica, CredencialRepo credenciais, PortalRepo portais) {
+                        FabricaDrivers fabrica, PortalRepo portais) {
         this.fabrica = fabrica;
-        this.credenciais = credenciais;
         this.portais = portais;
         this.kv = kv;
         this.candidaturas = candidaturas;
@@ -163,189 +160,24 @@ public class Orquestrador {
         }
     }
 
-    /** Guarda o último valor não vazio de cada campo (em logins de duas etapas, usuário e senha aparecem em páginas diferentes). */
-    private static void acumular(String[] digitado, String[] lido) {
-        for (int i = 0; i < 2; i++) if (lido[i] != null) digitado[i] = lido[i];
-    }
-
-    private void salvarLoginDigitado(String portal, String[] digitado) {
-        if (digitado[0] == null || digitado[1] == null) return;
-        try {
-            credenciais.salvar(portal, digitado[0], digitado[1]);
-            registrar("login de " + portal + " salvo (" + digitado[0] + ") — das próximas vezes entro sozinho");
-        } catch (RuntimeException e) {
-            registrar("não consegui salvar o login de " + portal + ": " + e.getMessage());
-        }
-    }
-
     private static boolean pedeLogin(String motivo) {
         return motivo.contains("login") && !motivo.toLowerCase().contains("captcha") && !externo(motivo);
     }
 
-    /** Login ativo do portal salvo em Portais e IA. */
-    private Optional<CredencialRepo.Login> loginProprio(String portal) {
-        return credenciais.ativa(portal);
-    }
-
-    /** Conta Google para "Entrar com Google": a conta Google cadastrada ou, sem ela, o usuário do login do portal. */
-    private String emailGoogle(String portal) {
-        try {
-            return loginProprio(PortalRepo.GOOGLE).or(() -> loginProprio(portal)).map(CredencialRepo.Login::usuario).orElse("");
-        } catch (RuntimeException e) {
-            return "";
-        }
-    }
-
-    private boolean temLoginProprio(String portal) {
-        try {
-            return loginProprio(portal).isPresent();
-        } catch (RuntimeException e) {
-            return false; // login salvo ilegível: entrarAutomatico registra o motivo
-        }
-    }
-
-    /** Tem como entrar: login do próprio portal ou a conta do modo escolhido (Google ou LinkedIn) salva em Portais e IA. */
-    private boolean configurado(PortalRepo.Portal p) {
-        if (temLoginProprio(p.chave())) return true;
-        return switch (p.modoLogin()) {
-            case PortalRepo.GOOGLE -> temLoginProprio(PortalRepo.GOOGLE);
-            case PortalRepo.LINKEDIN -> temLoginProprio(PortalRepo.LINKEDIN);
-            default -> false;
-        };
-    }
-
-    /** Usa o login próprio do portal (Portais e IA). Devolve true se preencheu e enviou o formulário. */
-    private boolean entrarAutomatico(PortalDriver driver) {
-        Optional<CredencialRepo.Login> login;
-        try {
-            login = loginProprio(driver.nome());
-        } catch (RuntimeException e) {
-            registrar("login salvo de " + driver.nome() + " ilegível: " + e.getMessage());
-            return false;
-        }
-        if (login.isEmpty()) {
-            // sem login próprio: "Entrar com LinkedIn" (Sólides, Gupy) com a sessão ou o login salvo do LinkedIn
-            if (driver.abrirLogin()) {
-                registrar(driver.nome() + ": sem login salvo — tentando \"Entrar com LinkedIn\"");
-                return Boolean.TRUE.equals(driver.logado()) || entrarNoLinkedin(driver);
-            }
-            registrar("sem login salvo para " + driver.nome() + " — cadastre em Portais e IA para entrar sozinho");
-            return false;
-        }
-        try {
-            registrar("entrando em " + driver.nome() + " com " + login.get().usuario());
-            boolean enviou = driver.entrar(login.get().usuario(), login.get().senha());
-            registrar(enviou ? "login enviado em " + driver.nome() + " — " + driver.diagnostico()
-                    : "não achei formulário de login em " + driver.nome() + " — " + driver.diagnostico());
-            return enviou;
-        } catch (RuntimeException e) {
-            registrar("login automático em " + driver.nome() + " falhou: " + e.getMessage());
-            return false;
-        }
-    }
-
-    /** Na tela de login do LinkedIn aberta pelo "Entrar com LinkedIn" de outro portal, preenche o login salvo do LinkedIn. */
-    private boolean entrarNoLinkedin(PortalDriver driver) {
-        Optional<CredencialRepo.Login> login;
-        try {
-            login = loginProprio("linkedin");
-        } catch (RuntimeException e) {
-            return false;
-        }
-        if (login.isEmpty()) return false;
-        registrar(driver.nome() + ": entrando no LinkedIn com " + login.get().usuario());
-        boolean enviou = driver.entrarNaPaginaAberta(login.get().usuario(), login.get().senha());
-        if (enviou) dormir(4000); // o LinkedIn devolve para o portal, que troca o código pela sessão
-        return enviou;
-    }
-
-    /**
-     * Antes de chamar você para entrar: se a aba não está numa tela de login (o "Entrar com LinkedIn" redirecionou, a
-     * vaga parou em outra página), abre a do portal pelo LinkedIn e, se nem assim, o formulário e-mail/senha.
-     */
+    /** Antes de chamar você para entrar: se a aba não está numa tela de login, abre a do portal. */
     private void garantirTelaDeLogin(PortalDriver driver) {
         try {
             if (driver.telaDeLoginAberta()) return;
             driver.abrirLogin();
-            if (!driver.telaDeLoginAberta()) driver.abrirFormularioLogin();
             if (!driver.telaDeLoginAberta()) registrar(driver.nome() + ": não consegui deixar a tela de login aberta — " + driver.diagnostico());
         } catch (RuntimeException e) {
             registrar(driver.nome() + ": falha ao abrir a tela de login: " + e.getMessage());
         }
     }
 
-    /** Resultado do login automático: entrou, parou na confirmação do celular, ou passou pela tela do LinkedIn. */
-    private record Tentativa(boolean logado, boolean celular, boolean viaLinkedin) {}
-
     /**
-     * Login automático: primeiro o modo escolhido para o portal em Portais e IA (Google, LinkedIn ou e-mail e senha do
-     * portal) e, se não entrar, os outros na ordem Google → LinkedIn → portal. Confirmação no celular (LinkedIn/Google):
-     * para de navegar, para não perder a tela que espera a aprovação.
-     */
-    private Tentativa tentarEntrar(PortalDriver driver) {
-        String modo;
-        try {
-            modo = portais.modo(driver.nome());
-        } catch (RuntimeException e) {
-            modo = PortalRepo.GOOGLE;
-        }
-        Tentativa t = new Tentativa(false, false, false);
-        for (String m : PortalRepo.ordemLogin(modo)) {
-            t = switch (m) {
-                case PortalRepo.GOOGLE -> entrarPeloGoogle(driver, t);
-                case PortalRepo.LINKEDIN -> entrarPeloLinkedin(driver, t);
-                default -> entrarComSenha(driver, t);
-            };
-            if (t.logado() || t.celular()) return t;
-        }
-        return t;
-    }
-
-    private Tentativa entrarPeloGoogle(PortalDriver driver, Tentativa t) {
-        if (!driver.abrirFormularioLogin() || !driver.entrarComGoogle(emailGoogle(driver.nome()))) return t;
-        registrar(driver.nome() + ": tentando \"Entrar com Google\"");
-        if (driver.pedeCelular()) return new Tentativa(false, true, t.viaLinkedin());
-        if (!Boolean.TRUE.equals(driver.logado())) return t;
-        registrar(driver.nome() + ": logado pelo Google");
-        return new Tentativa(true, false, t.viaLinkedin());
-    }
-
-    private Tentativa entrarPeloLinkedin(PortalDriver driver, Tentativa t) {
-        if (!driver.abrirLogin()) return t;
-        registrar(driver.nome() + ": tentando \"Entrar com LinkedIn\"");
-        if (driver.pedeCelular()) return new Tentativa(false, true, true);
-        if (Boolean.TRUE.equals(driver.logado())) {
-            registrar(driver.nome() + ": logado pelo LinkedIn");
-            return new Tentativa(true, false, true);
-        }
-        driver.abrirLogin(); // a conferência saiu da tela do LinkedIn: volta para ela e tenta o login salvo
-        if (entrarNoLinkedin(driver)) {
-            if (driver.pedeCelular()) return new Tentativa(false, true, true);
-            if (Boolean.TRUE.equals(driver.logado())) {
-                registrar(driver.nome() + ": logado pelo LinkedIn com o login salvo");
-                return new Tentativa(true, false, true);
-            }
-        }
-        return new Tentativa(false, false, true);
-    }
-
-    private Tentativa entrarComSenha(PortalDriver driver, Tentativa t) {
-        if (!temLoginProprio(driver.nome()) || !driver.abrirFormularioLogin()) return t;
-        if (entrarAutomatico(driver)) {
-            if (driver.pedeCelular()) return new Tentativa(false, true, t.viaLinkedin());
-            if (Boolean.TRUE.equals(driver.logado())) {
-                registrar(driver.nome() + ": logado com e-mail e senha");
-                return new Tentativa(true, false, t.viaLinkedin());
-            }
-        }
-        registrar(driver.nome() + ": e-mail e senha não entraram — " + driver.diagnostico());
-        return t;
-    }
-
-    /**
-     * Ao trocar de portal, confere a sessão antes de buscar. Deslogado, tenta "Entrar com Google", depois "Entrar com
-     * LinkedIn" e por último o login próprio do portal (Portais e IA) no formulário e-mail/senha. Se não entrar, deixa a tela de login aberta e chama
-     * você (bip até Resolvido ou Pular). Pular bloqueia o portal nesta rodada. Na dúvida (a conferência falhou ou, depois
+     * Ao trocar de portal, confere a sessão antes de buscar. Deslogado, deixa a tela de login aberta e chama você (bip
+     * até Resolvido ou Pular). Pular bloqueia o portal nesta rodada. Na dúvida (a conferência falhou ou, depois
      * do Resolvido, ainda não confirma o login) também chama você: só segue sem confirmar no segundo Resolvido.
      */
     private void conferirLogin(PortalDriver driver) {
@@ -357,30 +189,19 @@ public class Orquestrador {
             return;
         }
         if (logado == null) registrar(driver.nome() + ": não consegui confirmar o login — " + driver.diagnostico());
-        Tentativa t = tentarEntrar(driver);
-        if (t.logado()) return;
-        boolean celular = t.celular();
-        boolean viaLinkedin = t.viaLinkedin();
-        if (!celular) {
-            driver.abrirLogin(); // a conferência saiu da tela de login: volta para ela antes de chamar você
-            garantirTelaDeLogin(driver);
-        }
-        String motivo = celular
-                ? "o LinkedIn/Google mandou uma confirmação para o seu celular: aprove no celular e clique em Resolvido"
-                : driver.pedeCaptcha()
+        driver.abrirLogin(); // a conferência saiu da tela de login: volta para ela antes de chamar você
+        garantirTelaDeLogin(driver);
+        String motivo = driver.pedeCaptcha()
                 ? "o portal exige CAPTCHA: resolva e entre manualmente (marque \"lembrar-me\" para a sessão durar)"
-                : viaLinkedin ? "a tela de login (LinkedIn ou do portal) está aberta no Firefox: entre (ou autorize) e clique em Resolvido"
-                : "a tela de login está aberta no Firefox; o login digitado será salvo para entrar sozinho nas próximas vezes";
+                : "a tela de login está aberta no Firefox: entre e clique em Resolvido";
         motivo = (logado == null ? "não consegui confirmar se está logado em " : "não logado em ") + driver.nome() + " — " + motivo;
         for (int vez = 1; ; vez++) {
-            String[] digitado = {null, null};
-            String decisao = aguardar(new Chamado("LOGIN", driver.nome(), "início", motivo), () -> acumular(digitado, driver.lerLogin()));
+            String decisao = aguardar(new Chamado("LOGIN", driver.nome(), "início", motivo));
             if ("pular".equals(decisao)) {
                 bloqueados.add(driver.nome());
                 registrar(driver.nome() + " pulado nesta rodada");
                 return;
             }
-            salvarLoginDigitado(viaLinkedin ? "LinkedIn" : driver.nome(), digitado); // digitado na tela do LinkedIn é login do LinkedIn
             if (Boolean.TRUE.equals(driver.logado())) {
                 registrar(driver.nome() + ": logado");
                 return;
@@ -415,7 +236,7 @@ public class Orquestrador {
         return motivo.startsWith("site externo:");
     }
 
-    /** Sessão normal: todos os portais configurados, na ordem de Portais e IA. */
+    /** Sessão normal: todos os portais marcados, na ordem de Portais e IA. */
     public synchronized void iniciar() {
         iniciar(false);
     }
@@ -480,15 +301,11 @@ public class Orquestrador {
         this.navegador = navegador;
         List<PortalDriver> drivers = new ArrayList<>();
         try {
-            // portais fixos (os de Portais e IA, na ordem de lá); sem login configurado o portal fica de fora
+            // portais fixos (os de Portais e IA, na ordem de lá); o login é feito por você, portal a portal
             Set<String> fora = portais.foraDaBusca();
             for (PortalRepo.Portal p : portais.todos()) {
                 if (fora.contains(p.chave())) {
                     registrar(p.nome() + ": desmarcado no painel — fora da busca");
-                    continue;
-                }
-                if (!configurado(p)) {
-                    registrar(p.nome() + ": sem login configurado em Portais e IA — pulado");
                     continue;
                 }
                 Optional<PortalDriver> d = full ? fabrica.criarFull(p.chave(), navegador) : fabrica.criar(p.chave(), navegador);
@@ -630,7 +447,6 @@ public class Orquestrador {
         // uma tentativa por rodada: repetir depois de um clique em "enviar" poderia candidatar duas vezes
         PortalDriver.Desfecho d;
         boolean pulouChamado = false;
-        int tentativasLogin = 0;
         String ultimoMotivo = null;
         int repetidos = 0;
         String prefixo = null; // motivo de a vaga ser pulada sem a decisão do usuário
@@ -654,17 +470,6 @@ public class Orquestrador {
                 prefixo = "pulada (pendência repetida): ";
                 break;
             }
-            // login pedido no meio da busca: entra sozinho na mesma ordem do início (até 2 tentativas por vaga)
-            boolean captchaNoLogin = false;
-            boolean celularNoLogin = false;
-            if (pedeLogin(d.motivo()) && tentativasLogin < 2) {
-                tentativasLogin++;
-                Tentativa t = tentarEntrar(driver);
-                if (t.logado()) continue;
-                celularNoLogin = t.celular();
-                captchaNoLogin = !celularNoLogin && driver.pedeCaptcha();
-                if (captchaNoLogin) registrar(driver.nome() + " exige CAPTCHA no login — o login automático não adianta");
-            }
             boolean login = pedeLogin(d.motivo());
             // sem formulário possível em Pendências, chamar você não adianta: a vaga recomeçaria do zero e pararia no mesmo campo
             String semFormulario = ehLogin(d.motivo()) ? null : semFormulario(d.motivo());
@@ -681,20 +486,13 @@ public class Orquestrador {
             if (pendencia > 0) motivo += " — escolha a resposta certa em Pendências; a vaga segue sozinha quando você salvar";
             if (tipo.equals("MANUAL")) motivo += " — resolva na janela do Firefox do robô e clique em Resolvido";
             if (login) {
-                motivo += celularNoLogin
-                        ? " — o LinkedIn/Google mandou uma confirmação para o seu celular: aprove no celular e clique em Resolvido"
-                        : captchaNoLogin
+                motivo += driver.pedeCaptcha()
                         ? " — o portal exige CAPTCHA: resolva e entre manualmente (marque \"lembrar-me\" para a sessão durar)"
-                        : tentativasLogin > 0
-                        ? " — o login automático não funcionou; entre manualmente (o novo login será salvo)"
-                        : " — entre manualmente; o login digitado será salvo para entrar sozinho nas próximas vezes";
+                        : " — entre manualmente na janela do Firefox e clique em Resolvido";
             }
-            if (login && !celularNoLogin && !captchaNoLogin) garantirTelaDeLogin(driver);
-            String[] digitado = {null, null};
-            Runnable capturar = login ? () -> acumular(digitado, driver.lerLogin()) : () -> { };
-            String decisao = aguardar(new Chamado(tipo, driver.nome(), rotulo, motivo), capturar,
+            if (login) garantirTelaDeLogin(driver);
+            String decisao = aguardar(new Chamado(tipo, driver.nome(), rotulo, motivo), () -> { },
                     pendencia > 0 ? () -> situacoes.pendenciaFechada(pendencia) : () -> false);
-            if (login && "continuar".equals(decisao)) salvarLoginDigitado(driver.nome(), digitado);
             if ("pular".equals(decisao)) {
                 pulouChamado = true;
                 break;

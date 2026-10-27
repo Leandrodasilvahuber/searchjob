@@ -105,13 +105,6 @@ public class LinkedInDriver extends PortalWebDriver {
     }
 
     @Override
-    public boolean entrar(String usuario, String senha) {
-        navegador.driver().get("https://www.linkedin.com/login");
-        pausa(2000);
-        return super.entrar(usuario, senha);
-    }
-
-    @Override
     protected String paginaLogada() {
         return "https://www.linkedin.com/feed/";
     }

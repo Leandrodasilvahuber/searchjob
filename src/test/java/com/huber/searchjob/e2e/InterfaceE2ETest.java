@@ -7,7 +7,6 @@ import static org.mockito.Mockito.verify;
 
 import com.huber.searchjob.BaseIT;
 import com.huber.searchjob.db.CandidaturaRepo;
-import com.huber.searchjob.db.CredencialRepo;
 import com.huber.searchjob.db.IaProvedorRepo;
 import com.huber.searchjob.db.PortalRepo;
 import com.huber.searchjob.db.CvRepo;
@@ -37,7 +36,6 @@ class InterfaceE2ETest extends BaseIT {
     @Autowired CandidaturaRepo repo;
     @Autowired IaProvedorRepo provedores;
     @Autowired PortalRepo portais;
-    @Autowired CredencialRepo credenciais;
     private Http http;
 
     @BeforeEach
@@ -118,21 +116,6 @@ class InterfaceE2ETest extends BaseIT {
         assertTrue(provedores.todos().stream().anyMatch(x -> x.id() == id && x.ativo()));
         http.post("/ia/" + id + "/excluir", Map.of());
         assertTrue(provedores.todos().stream().noneMatch(x -> x.nome().equals("IA E2E")));
-    }
-
-    @Test
-    void portalGuardaModoDeLoginEContaAtiva() throws Exception {
-        http.post("/portais/catho", Map.of("modo", "portal", "usuario", "e2e@x.com", "senha", "SENHA-E2E"));
-        assertEquals(PortalRepo.PORTAL, portais.modo("Catho"));
-        assertEquals("SENHA-E2E", credenciais.ativa("catho").orElseThrow().senha());
-        http.post("/portais/conta-google", Map.of("usuario", "g@x.com", "senha", "G-E2E"));
-        assertEquals("g@x.com", credenciais.ativa("google").orElseThrow().usuario());
-        String tela = http.get("/portais").corpo();
-        assertTrue(tela.contains("e2e@x.com"));
-        assertFalse(tela.contains("SENHA-E2E") || tela.contains("G-E2E"));
-        http.post("/portais/catho", Map.of("modo", "google"));
-        assertEquals(PortalRepo.GOOGLE, portais.modo("catho"));
-        assertEquals("e2e@x.com", credenciais.ativa("catho").orElseThrow().usuario(), "trocar só o modo mantém a conta");
     }
 
     @Test

@@ -15,7 +15,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.huber.searchjob.BaseIT;
 import com.huber.searchjob.db.Candidatura;
 import com.huber.searchjob.db.CandidaturaRepo;
-import com.huber.searchjob.db.CredencialRepo;
 import com.huber.searchjob.db.Cv;
 import com.huber.searchjob.db.CvRepo;
 import com.huber.searchjob.db.KvRepo;
@@ -57,7 +56,6 @@ class SessaoE2ETest extends BaseIT {
     @Autowired CandidaturaRepo candidaturas;
     @Autowired MdImporter importer;
     @Autowired JdbcClient jdbc;
-    @Autowired CredencialRepo credenciais;
 
     private final FakePortal portal = new FakePortal();
     private Http http;
@@ -68,30 +66,9 @@ class SessaoE2ETest extends BaseIT {
         final Map<String, Integer> tentativas = new HashMap<>();
         final Map<String, String> cvPorUrl = new HashMap<>();
         List<Vaga> vagas = List.of();
-        /** Login "digitado pelo usuário" que lerLogin devolve, e logins usados por entrar(). */
-        volatile String[] digitado = {null, null};
-        final List<String> entradas = new java.util.concurrent.CopyOnWriteArrayList<>();
-
-        @Override
-        public boolean entrar(String usuario, String senha) {
-            entradas.add(usuario + ":" + senha);
-            desfechos.clear(); // logou: a vaga volta a passar
-            return true;
-        }
-
         @Override
         public Boolean logado() {
             return true; // a conferência do início passa; o login é cobrado na candidatura (desfechos)
-        }
-
-        @Override
-        public boolean abrirFormularioLogin() {
-            return true;
-        }
-
-        @Override
-        public String[] lerLogin() {
-            return digitado;
         }
 
         @Override
@@ -122,14 +99,10 @@ class SessaoE2ETest extends BaseIT {
         importer.importar(Path.of("/nao/existe")); // semeia preferências padrão
         jdbc.sql("DELETE FROM candidatura").update();
         jdbc.sql("DELETE FROM cv").update();
-        jdbc.sql("DELETE FROM credencial").update();
-        portal.entradas.clear();
-        portal.digitado = new String[] {null, null};
         cvs.salvar("CV_NodeJS", "", "texto node", "node,typescript");
         cvs.salvar("CV_PHP_Laravel", "", "texto php", "php,laravel,vue");
-        jdbc.sql("DELETE FROM portal").update(); // só o portal de mentira, com a conta Google para contar como configurado
-        jdbc.sql("INSERT INTO portal(chave, nome, modo_login, ordem) VALUES ('fake', 'Fake', 'google', 0)").update();
-        credenciais.salvar("google", "eu@gmail.com", "g1");
+        jdbc.sql("DELETE FROM portal").update(); // só o portal de mentira
+        jdbc.sql("INSERT INTO portal(chave, nome, ordem) VALUES ('fake', 'Fake', 0)").update();
         kv.put(KvRepo.CONFIG, "dry_run", "false");
         kv.put(KvRepo.CONFIG, "max_vagas", "10");
         kv.put(KvRepo.CONFIG, "ia_espera_tentativa_ms", "0");
@@ -222,47 +195,6 @@ class SessaoE2ETest extends BaseIT {
         }
         assertEquals("enviada", historico().get("https://fake.test/l").status());
         assertEquals(2, portal.tentativas.get("https://fake.test/l"));
-    }
-
-    @Test
-    void comLoginSalvoEntraSozinhoSemChamarOUsuario() throws Exception {
-        credenciais.salvar("fake", "eu@x.com", "pw1");
-        portal.vagas = List.of(vaga("s", "Dev Laravel", "php laravel"));
-        portal.desfechos.put("https://fake.test/s",
-                new PortalDriver.Desfecho(PortalDriver.Status.PRECISA_USUARIO, "login necessário em Fake"));
-        JsonNode e = rodar();
-        assertEquals(List.of("eu@x.com:pw1"), portal.entradas);
-        assertEquals("enviada", historico().get("https://fake.test/s").status());
-        assertFalse(e.path("log").toString().contains("aguardando"), "não deve chamar o usuário");
-    }
-
-    @Test
-    void semLoginSalvoChamaOUsuarioESalvaOQueEleDigitou() throws Exception {
-        portal.vagas = List.of(vaga("n", "Dev Laravel", "php laravel"));
-        portal.desfechos.put("https://fake.test/n",
-                new PortalDriver.Desfecho(PortalDriver.Status.PRECISA_USUARIO, "login necessário em Fake"));
-        assertEquals(302, http.post("/iniciar", Map.of()).status());
-        JsonNode chamado = null;
-        for (int i = 0; i < 100 && (chamado == null || chamado.isNull()); i++) {
-            Thread.sleep(200);
-            chamado = JSON.readTree(http.get("/api/estado").corpo()).path("estado").path("chamado");
-        }
-        assertEquals("LOGIN", chamado.path("tipo").asText());
-        assertTrue(chamado.path("motivo").asText().contains("será salvo"));
-        portal.digitado = new String[] {"novo@x.com", "senha9"}; // o usuário digita no formulário
-        Thread.sleep(2500); // dá tempo da captura periódica
-        portal.digitado = new String[] {null, null}; // enviou o formulário: os campos sumiram
-        portal.desfechos.clear();
-        http.post("/chamado/continuar", Map.of());
-        for (int i = 0; i < 100; i++) {
-            Thread.sleep(200);
-            if (JSON.readTree(http.get("/api/estado").corpo()).path("estado").path("log").toString().contains("terminei")) break;
-        }
-        assertEquals("enviada", historico().get("https://fake.test/n").status());
-        CredencialRepo.Login salvo = credenciais.ativa("fake").orElseThrow();
-        assertEquals("novo@x.com", salvo.usuario());
-        assertEquals("senha9", salvo.senha());
-        assertTrue(portal.entradas.isEmpty(), "sem login salvo não há login automático");
     }
 
     @Test

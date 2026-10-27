@@ -34,24 +34,6 @@ class PortaisEIaRepoTest extends BaseIT {
     }
 
     @Test
-    void modoEscolhidoVemPrimeiroEOsOutrosFicamDeReserva() {
-        assertEquals(List.of("linkedin", "google", "portal"), PortalRepo.ordemLogin("linkedin"));
-        assertEquals(List.of("portal", "google", "linkedin"), PortalRepo.ordemLogin("portal"));
-        assertEquals(List.of("google", "linkedin", "portal"), PortalRepo.ordemLogin("qualquer"));
-    }
-
-    @Test
-    void portaisSemeadosComOModoDeCadaUm() {
-        assertEquals(PortalRepo.LINKEDIN, portais.modo("Sólides"));
-        assertEquals(PortalRepo.PORTAL, portais.modo("ProgramaThor"));
-        assertEquals(PortalRepo.GOOGLE, portais.modo("inexistente"));
-        portais.definirModo("programathor", PortalRepo.GOOGLE);
-        portais.semear();
-        assertEquals(PortalRepo.GOOGLE, portais.modo("programathor"), "semear não sobrescreve o que o usuário mudou");
-        portais.definirModo("programathor", PortalRepo.PORTAL);
-    }
-
-    @Test
     void linkedinComecaForaDaBuscaEOsPortaisLigamEDesligam() {
         kv.remover(KvRepo.CONFIG, PortalRepo.FORA_DA_BUSCA);
         assertEquals(java.util.Set.of("linkedin"), portais.foraDaBusca(), "sem nada salvo o LinkedIn fica de fora");

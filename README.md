@@ -197,13 +197,11 @@ Tocam em fila, um por vez, com o volume do stream em 300% (o do sistema é o que
 | Login ou CAPTCHA | `phone-incoming-call` |
 | Fim da sessão (não toca se você parou) | `alarm-clock-elapsed` |
 
-## Login automático
+## Login
 
-Quando o portal pede login durante a busca, o robô entra sozinho com a conta **ativa** do portal (tela *Credenciais*) e
-segue até o fim. Sem login salvo, ele chama você, **captura o que você digita** no formulário do Firefox do robô e salva
-no cofre; nas próximas vezes entra sozinho. Se a senha salva falhar (2 tentativas por vaga), chama você de novo e salva o
-login novo. CAPTCHA e verificação em duas etapas sempre chamam você. Funciona para formulário com usuário e senha na mesma
-página ou em duas etapas (`LoginAutomatico`).
+O robô não entra sozinho nos portais. Ao trocar de portal ele confere a sessão; deslogado, abre a tela de login no
+Firefox do robô, toca o bip e espera você entrar e clicar em **Resolvido** (ou **Pular**). Marque "lembrar-me" para a
+sessão durar. O mesmo vale se o portal pedir login no meio da busca.
 
 ## Segurança
 
@@ -215,7 +213,7 @@ O app guarda CPF, nome da mãe, CVs e a chave da IA, e pode enviar candidaturas.
 - A chave da IA nunca é renderizada na página.
 - Não é autenticação: **qualquer processo na sua máquina** ainda acessa o app.
 - Dados sensíveis (RG, pai, banco) nunca vão à IA e sempre chamam você.
-- **Credenciais dos portais** (tela *Credenciais*): senha cifrada com AES-256-GCM no SQLite; a chave fica em
+- **Chaves das IAs e contas criadas em sites de empresas**: cifradas com AES-256-GCM no SQLite; a chave fica em
   `data/cofre.key` (permissão 600), separada do banco. A senha nunca aparece na tela nem vai à IA. Quem já tem acesso
   à sua conta de usuário na máquina consegue ler a chave: não é proteção contra isso.
 - `data/` (banco, perfil do Firefox, logs) está no `.gitignore`.

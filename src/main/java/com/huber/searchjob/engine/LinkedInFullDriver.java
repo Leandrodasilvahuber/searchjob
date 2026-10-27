@@ -55,7 +55,7 @@ public class LinkedInFullDriver extends LinkedInDriver {
             }
         }
         return Optional.of(new Desfecho(Status.ERRO, "o Candidatar-se do LinkedIn não abriu o site da empresa · "
-                + LoginAutomatico.diagnostico(d) + " · modal: " + diagnosticoModal(d) + " · foto em " + GupyDriver.capturar(d)));
+                + TelaDeLogin.diagnostico(d) + " · modal: " + diagnosticoModal(d) + " · foto em " + GupyDriver.capturar(d)));
     }
 
     /**

@@ -44,20 +44,10 @@ CREATE TABLE IF NOT EXISTS texto_gerado (
   texto TEXT,
   criado_em TEXT NOT NULL DEFAULT (datetime('now'))
 );
-CREATE TABLE IF NOT EXISTS credencial (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  portal TEXT NOT NULL,
-  usuario TEXT NOT NULL,
-  senha_cifrada TEXT NOT NULL,
-  ativa INTEGER NOT NULL DEFAULT 0,
-  atualizado_em TEXT NOT NULL DEFAULT (datetime('now')),
-  UNIQUE (portal, usuario)
-);
--- portais e como o robô entra em cada um: google | linkedin | portal (e-mail e senha do próprio portal)
+-- portais fixos da busca
 CREATE TABLE IF NOT EXISTS portal (
   chave TEXT PRIMARY KEY,
   nome TEXT NOT NULL,
-  modo_login TEXT NOT NULL DEFAULT 'google',
   ordem INTEGER NOT NULL DEFAULT 0
 );
 -- provedores de IA (API compatível com OpenAI), tentados por ordem; sem chave, inativo ou sem modelos fica fora do fallback

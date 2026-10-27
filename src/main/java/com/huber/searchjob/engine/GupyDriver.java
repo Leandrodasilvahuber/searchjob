@@ -45,72 +45,27 @@ public class GupyDriver implements PortalDriver {
     /** Deslogado, a área do candidato redireciona para /candidates/signin (a antiga login.gupy.io/candidates/applications agora redireciona para cá). */
     @Override
     public Boolean logado() {
-        return LoginAutomatico.ficaNaAreaLogada(navegador.driver(), "https://portal.gupy.io/my/applications");
+        return TelaDeLogin.ficaNaAreaLogada(navegador.driver(), "https://portal.gupy.io/my/applications");
     }
 
     @Override
     public boolean abrirLogin() {
-        return LoginAutomatico.abrirLogin(navegador.driver(), "https://login.gupy.io/candidates/signin");
-    }
-
-    @Override
-    public boolean pedeCelular() {
-        return LoginAutomatico.pedeCelular(navegador.driver());
+        return TelaDeLogin.abrirLogin(navegador.driver(), "https://login.gupy.io/candidates/signin");
     }
 
     @Override
     public boolean telaDeLoginAberta() {
-        return LoginAutomatico.telaDeLogin(navegador.driver());
-    }
-
-    @Override
-    public boolean entrarComGoogle(String email) {
-        return LoginAutomatico.entrarComGoogle(navegador.driver(), email);
-    }
-
-    @Override
-    public boolean abrirFormularioLogin() {
-        LoginAutomatico.abrirLogin(navegador.driver(), "https://login.gupy.io/candidates/signin", false);
-        return true;
-    }
-
-    @Override
-    public boolean entrarNaPaginaAberta(String usuario, String senha) {
-        return LoginAutomatico.entrar(navegador.driver(), usuario, senha);
+        return TelaDeLogin.telaDeLogin(navegador.driver());
     }
 
     @Override
     public boolean pedeCaptcha() {
-        return LoginAutomatico.pedeCaptcha(navegador.driver());
+        return TelaDeLogin.pedeCaptcha(navegador.driver());
     }
 
     @Override
     public String diagnostico() {
-        return LoginAutomatico.diagnostico(navegador.driver());
-    }
-
-    @Override
-    public String[] lerLogin() {
-        return LoginAutomatico.ler(navegador.driver());
-    }
-
-    @Override
-    public boolean entrar(String usuario, String senha) {
-        WebDriver d = navegador.driver();
-        // formulário e-mail/senha primeiro; sem ele na página, vai pelo botão do LinkedIn
-        if (LoginAutomatico.entrar(d, usuario, senha)) return true;
-        WebElement linkedin = LoginAutomatico.botaoLinkedin(d);
-        if (linkedin != null) {
-            ((JavascriptExecutor) d).executeScript("arguments[0].click()", linkedin);
-            pausa(6000);
-            if (d.getCurrentUrl().contains("linkedin.com") && d.getCurrentUrl().contains("login")) {
-                // cai na tela de login do LinkedIn (/uas/login ou /login): preenche com o login salvo
-                if (!LoginAutomatico.entrar(d, usuario, senha)) return false;
-                pausa(6000);
-            }
-            return !paginaDeLogin(d, d.getCurrentUrl()) && !d.getCurrentUrl().contains("linkedin.com");
-        }
-        return false;
+        return TelaDeLogin.diagnostico(navegador.driver());
     }
 
     @Override

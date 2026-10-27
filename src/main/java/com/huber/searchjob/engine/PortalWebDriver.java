@@ -101,7 +101,7 @@ public abstract class PortalWebDriver implements PortalDriver {
 
     @Override
     public Boolean logado() {
-        return paginaLogada() == null ? null : LoginAutomatico.ficaNaAreaLogada(navegador.driver(), paginaLogada());
+        return paginaLogada() == null ? null : TelaDeLogin.ficaNaAreaLogada(navegador.driver(), paginaLogada());
     }
 
     /** Tela de login do portal; null se o portal não tem (a busca e a candidatura não pedem conta). */
@@ -111,54 +111,22 @@ public abstract class PortalWebDriver implements PortalDriver {
 
     @Override
     public boolean abrirLogin() {
-        return paginaLogin() != null && LoginAutomatico.abrirLogin(navegador.driver(), paginaLogin());
-    }
-
-    @Override
-    public boolean pedeCelular() {
-        return LoginAutomatico.pedeCelular(navegador.driver());
+        return paginaLogin() != null && TelaDeLogin.abrirLogin(navegador.driver(), paginaLogin());
     }
 
     @Override
     public boolean telaDeLoginAberta() {
-        return paginaLogin() == null || LoginAutomatico.telaDeLogin(navegador.driver());
-    }
-
-    @Override
-    public boolean entrarComGoogle(String email) {
-        return LoginAutomatico.entrarComGoogle(navegador.driver(), email);
-    }
-
-    @Override
-    public boolean abrirFormularioLogin() {
-        if (paginaLogin() == null) return false;
-        LoginAutomatico.abrirLogin(navegador.driver(), paginaLogin(), false);
-        return true;
+        return paginaLogin() == null || TelaDeLogin.telaDeLogin(navegador.driver());
     }
 
     @Override
     public boolean pedeCaptcha() {
-        return LoginAutomatico.pedeCaptcha(navegador.driver());
+        return TelaDeLogin.pedeCaptcha(navegador.driver());
     }
 
     @Override
     public String diagnostico() {
-        return LoginAutomatico.diagnostico(navegador.driver());
-    }
-
-    @Override
-    public String[] lerLogin() {
-        return LoginAutomatico.ler(navegador.driver());
-    }
-
-    @Override
-    public boolean entrar(String usuario, String senha) {
-        return LoginAutomatico.entrar(navegador.driver(), usuario, senha);
-    }
-
-    @Override
-    public boolean entrarNaPaginaAberta(String usuario, String senha) {
-        return LoginAutomatico.entrar(navegador.driver(), usuario, senha);
+        return TelaDeLogin.diagnostico(navegador.driver());
     }
 
     /** Full search: a vaga com candidatura no site da empresa vai para a IA em vez de ser pulada; null = pula. */
@@ -213,13 +181,9 @@ public abstract class PortalWebDriver implements PortalDriver {
             GupyDriver gupy = new GupyDriver(navegador, situacoes);
             Desfecho r = gupy.candidatar(naGupy, cv, dryRun, continuar);
             if (r.status() == Status.PRECISA_USUARIO && r.motivo().contains("login")) {
-                // a sessão da Gupy caiu: entra pelo Google como no início da sessão e tenta de novo, uma vez
-                if (gupy.abrirFormularioLogin() && gupy.entrarComGoogle(externo.email()) && Boolean.TRUE.equals(gupy.logado()))
-                    r = gupy.candidatar(naGupy, cv, dryRun, continuar);
-                // ainda sem login: é a conta da Gupy, não a deste portal (o Orquestrador tentaria entrar no portal errado)
-                if (r.status() == Status.PRECISA_USUARIO && r.motivo().contains("login"))
-                    return new Desfecho(r.status(), AgenteExterno.motivo("a Gupy pediu login (" + r.motivo()
-                            + "): entre na Gupy no Firefox e clique em Resolvido"));
+                // a sessão da Gupy caiu: é a conta da Gupy, não a deste portal (o Orquestrador abriria o login do portal errado)
+                return new Desfecho(r.status(), AgenteExterno.motivo("a Gupy pediu login (" + r.motivo()
+                        + "): entre na Gupy no Firefox e clique em Resolvido"));
             }
             return new Desfecho(r.status(), "Gupy: " + r.motivo());
         }
@@ -329,7 +293,7 @@ public abstract class PortalWebDriver implements PortalDriver {
             }
             if (botao == null)
                 return new Desfecho(Status.ERRO, "nenhum botão de avanço/envio encontrado (passo " + passo + ") · "
-                        + LoginAutomatico.diagnostico(d) + " · botões visíveis: " + botoesVisiveis(d)
+                        + TelaDeLogin.diagnostico(d) + " · botões visíveis: " + botoesVisiveis(d)
                         + " · captura=" + GupyDriver.capturar(d));
             if (envio != null && dryRun)
                 return new Desfecho(Status.PRONTA_DRY_RUN, "dry-run: formulário pronto, não enviado");
@@ -353,7 +317,7 @@ public abstract class PortalWebDriver implements PortalDriver {
             anterior = assinatura;
             if (parados >= 3)
                 return new Desfecho(Status.ERRO, "sem progresso: o botão não avança (campo obrigatório sem resposta?) · "
-                        + LoginAutomatico.diagnostico(d) + " · botões visíveis: " + botoesVisiveis(d) + " · captura="
+                        + TelaDeLogin.diagnostico(d) + " · botões visíveis: " + botoesVisiveis(d) + " · captura="
                         + GupyDriver.capturar(d) + " · texto: " + resumo(d));
         }
         return new Desfecho(Status.ERRO, "fluxo não terminou em 20 passos · botões visíveis: " + botoesVisiveis(d) + " · " + resumo(d));

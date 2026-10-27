@@ -69,17 +69,6 @@ public class ProgramaThorDriver extends PortalWebDriver {
         return out;
     }
 
-    /**
-     * Na vaga deslogada o botão "Quero me candidatar" leva ao CADASTRO (/users/sign_up, com reCAPTCHA), não ao login.
-     * Por isso o login automático abre antes a página de login de verdade.
-     */
-    @Override
-    public boolean entrar(String usuario, String senha) {
-        navegador.driver().get("https://programathor.com.br/users/sign_in");
-        pausa(1500);
-        return super.entrar(usuario, senha);
-    }
-
     /** Edição da conta: deslogado, redireciona para /users/sign_in. */
     @Override
     protected String paginaLogada() {
