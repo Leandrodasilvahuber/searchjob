@@ -1,6 +1,7 @@
 package com.huber.searchjob.engine;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -109,7 +110,7 @@ final class EventoJson {
             if (pai != null) Files.createDirectories(pai);
             Files.writeString(ARQUIVO, JSON.writeValueAsString(e) + "\n", StandardCharsets.UTF_8,
                     StandardOpenOption.CREATE, StandardOpenOption.APPEND);
-        } catch (java.io.IOException ex) {
+        } catch (IOException ex) {
             // log auxiliar: nunca derruba a sessão
         }
     }

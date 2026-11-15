@@ -5,12 +5,19 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.huber.searchjob.db.Cv;
 import com.huber.searchjob.engine.PortalDriver.Desfecho;
 import com.huber.searchjob.engine.PortalDriver.Status;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.Set;
 import java.util.function.BooleanSupplier;
 import org.openqa.selenium.By;
 import org.openqa.selenium.JavascriptExecutor;
+import org.openqa.selenium.StaleElementReferenceException;
 import org.openqa.selenium.WebDriver;
+import org.openqa.selenium.WebDriverException;
 import org.openqa.selenium.WebElement;
 
 /**
@@ -88,13 +95,13 @@ final class Radios {
 
     /** @param vistas perguntas já feitas nesta vaga (null = sem controle): a mesma pergunta duas vezes é formulário que reinicia */
     static Desfecho preencher(WebDriver d, SituacaoService situacoes, String portal, String contexto, Cv cv,
-                              BooleanSupplier continuar, java.util.Set<String> vistas) {
+                              BooleanSupplier continuar, Set<String> vistas) {
         List<Grupo> grupos = ler(d);
         for (Grupo g : grupos) {
             if (g.pergunta.isBlank())
                 return new Desfecho(Status.PRECISA_USUARIO, "pergunta de múltipla escolha ilegível (opções: " + g.opcoes + ")");
             List<String> ordenadas = new ArrayList<>(g.opcoes);
-            java.util.Collections.sort(ordenadas); // a ordem das opções muda entre vagas; a pergunta salva tem que ser a mesma
+            Collections.sort(ordenadas); // a ordem das opções muda entre vagas; a pergunta salva tem que ser a mesma
             if (Texto.perguntaEmIngles(g.pergunta)) return new Desfecho(Status.PULADA, "vaga em inglês: " + g.pergunta);
             String chave = g.pergunta + " [opções: " + String.join(" | ", ordenadas) + "]";
             if (vistas != null && !vistas.add(chave))
@@ -169,7 +176,7 @@ final class Radios {
                         ? (WebElement) js.executeScript("return arguments[0].closest('[role=radio]')||(arguments[0].labels&&arguments[0].labels[0])||arguments[0].closest('label')||arguments[0].parentElement", alvo)
                         : alvo;
                 el.click();
-            } catch (org.openqa.selenium.WebDriverException ex) {
+            } catch (WebDriverException ex) {
                 continue; // oculto, coberto ou recriado: tenta o próximo
             }
             if (marcado(d, name, indice)) return true;
@@ -213,7 +220,7 @@ final class Radios {
         for (WebElement r : d.findElements(By.cssSelector("input[type=radio][data-sj]"))) {
             try {
                 if (name.equals(r.getAttribute("data-sj"))) g.add(r);
-            } catch (org.openqa.selenium.StaleElementReferenceException e) {
+            } catch (StaleElementReferenceException e) {
                 // recriado durante a leitura: ignora, a próxima busca pega o novo
             }
         }
@@ -228,7 +235,7 @@ final class Radios {
                 WebElement e = achar(d, name, indice);
                 return e != null && (e.isSelected() || Boolean.TRUE.equals(((JavascriptExecutor) d).executeScript(
                         "var r=arguments[0].closest('[role=radio]');return !!r&&r.getAttribute('aria-checked')==='true'", e)));
-            } catch (org.openqa.selenium.StaleElementReferenceException ex) {
+            } catch (StaleElementReferenceException ex) {
                 // tenta de novo com o elemento novo
             }
         }
@@ -245,9 +252,9 @@ final class Radios {
                 n.path("opcoes").forEach(x -> ops.add(x.asText()));
                 out.add(new Grupo(n.path("name").asText(), n.path("pergunta").asText(), ops));
                 String html = n.path("html").asText();
-                if (!html.isEmpty()) java.nio.file.Files.writeString(java.nio.file.Path.of("data/erros/radio-" + System.currentTimeMillis() + ".html"), html);
+                if (!html.isEmpty()) Files.writeString(Path.of("data/erros/radio-" + System.currentTimeMillis() + ".html"), html);
             }
-        } catch (java.io.IOException | org.openqa.selenium.WebDriverException e) {
+        } catch (IOException | WebDriverException e) {
             // página sem rádios legíveis: segue o fluxo normal
         }
         return out;

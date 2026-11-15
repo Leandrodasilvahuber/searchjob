@@ -7,15 +7,16 @@ import static org.mockito.Mockito.verify;
 
 import com.huber.searchjob.BaseIT;
 import com.huber.searchjob.db.CandidaturaRepo;
-import com.huber.searchjob.db.IaProvedorRepo;
-import com.huber.searchjob.db.PortalRepo;
 import com.huber.searchjob.db.CvRepo;
+import com.huber.searchjob.db.IaProvedorRepo;
 import com.huber.searchjob.db.KvRepo;
+import com.huber.searchjob.db.PortalRepo;
 import com.huber.searchjob.db.Situacao;
 import com.huber.searchjob.db.SituacaoRepo;
 import com.huber.searchjob.engine.Aviso;
 import com.huber.searchjob.engine.Encerramento;
 import com.huber.searchjob.engine.Texto;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -101,7 +102,7 @@ class InterfaceE2ETest extends BaseIT {
                 "ordem", "9", "ativo", "true"));
         IaProvedorRepo.Provedor p = provedores.todos().stream().filter(x -> x.nome().equals("IA E2E")).findFirst().orElseThrow();
         assertEquals("SEGREDO-IA", p.chave());
-        assertEquals(java.util.List.of("m1", "m2"), p.modelos());
+        assertEquals(List.of("m1", "m2"), p.modelos());
         assertTrue(p.utilizavel());
         long id = p.id();
         assertFalse(http.get("/portais").corpo().contains("SEGREDO-IA"));

@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.huber.searchjob.engine.CathoDriver;
 import com.huber.searchjob.engine.ProgramaThorDriver;
 import com.huber.searchjob.engine.Vaga;
+import java.io.IOException;
 import java.util.List;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
@@ -16,7 +17,7 @@ class PortaisParseTest {
         List<Vaga> v;
         try {
             v = new ProgramaThorDriver(null, null).buscar("php", 10);
-        } catch (java.io.IOException e) {
+        } catch (IOException e) {
             Assumptions.abort("sem rede");
             return;
         }
@@ -33,7 +34,7 @@ class PortaisParseTest {
         List<Vaga> v;
         try {
             v = new CathoDriver(null, null).buscar("desenvolvedor php", 10);
-        } catch (java.io.IOException e) {
+        } catch (IOException e) {
             Assumptions.abort("sem rede");
             return;
         }

@@ -1,19 +1,32 @@
 package com.huber.searchjob.engine;
 
+import com.huber.searchjob.db.CadastroRepo;
 import com.huber.searchjob.db.Cv;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.net.http.HttpTimeoutException;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import java.util.regex.Pattern;
 import org.openqa.selenium.By;
 import org.openqa.selenium.JavascriptExecutor;
+import org.openqa.selenium.Keys;
+import org.openqa.selenium.StaleElementReferenceException;
+import org.openqa.selenium.TimeoutException;
+import org.openqa.selenium.UnhandledAlertException;
 import org.openqa.selenium.WebDriver;
+import org.openqa.selenium.WebDriverException;
 import org.openqa.selenium.WebElement;
+import org.openqa.selenium.WrapsDriver;
 
 /**
  * Base dos portais que candidatam pelo Firefox seguindo um laço genérico:
@@ -66,6 +79,91 @@ public abstract class PortalWebDriver implements PortalDriver {
         return false;
     }
 
+    /**
+     * Abre a área logada e confere se o navegador ficou nela (endereço começando por {@code prefixoLogado}). Com o
+     * desafio do Cloudflare ("não sou um robô") na frente, não dá para saber: devolve false para o Orquestrador abrir o
+     * login e chamar você com o motivo CAPTCHA. A página do desafio mantém a URL e antes contava como "logado".
+     */
+    protected Boolean logadoPassandoDesafio(String prefixoLogado) {
+        try {
+            WebDriver d = navegador.driver();
+            abrirComPrazo(d, paginaLogada());
+            if (!esperarDesafioPassar(d)) return false;
+            for (int i = 0; i < 5; i++) {
+                pausa(1000);
+                if (!String.valueOf(d.getCurrentUrl()).startsWith(prefixoLogado)) return false;
+            }
+            return !desafio(d);
+        } catch (WebDriverException e) {
+            return null;
+        }
+    }
+
+    /** Abre a tela de login com prazo curto de carregamento (a página do desafio pode nunca terminar de carregar). */
+    protected boolean abrirLoginPassandoDesafio() {
+        if (paginaLogin() == null) return false;
+        try {
+            abrirComPrazo(navegador.driver(), paginaLogin());
+            pausa(3000);
+            return true;
+        } catch (WebDriverException e) {
+            return false;
+        }
+    }
+
+    /** Página com o desafio do Cloudflare/"não sou um robô" na frente (o checkbox fica num iframe, fora do texto). */
+    protected static boolean desafio(WebDriver d) {
+        try {
+            if (!d.findElements(By.cssSelector("iframe[src*='challenges.cloudflare.com'], .cf-turnstile, #challenge-form, "
+                    + "#challenge-running, iframe[src*='recaptcha'], iframe[src*='hcaptcha'], iframe[title*='challenge' i]")).isEmpty())
+                return true;
+            String titulo = Texto.normalizar(d.getTitle());
+            if (titulo.contains("just a moment") || titulo.contains("um momento") || titulo.contains("attention required"))
+                return true;
+            return textoDeDesafio(Texto.normalizar(d.findElement(By.tagName("body")).getText()));
+        } catch (WebDriverException e) {
+            return false;
+        }
+    }
+
+    static boolean textoDeDesafio(String corpo) {
+        for (String s : new String[] {"captcha", "security check", "just a moment", "verify you are human",
+                "nao sou um robo", "confirme que voce e humano", "verifique se voce e humano", "verifique que voce e humano",
+                "verificacao de seguranca", "verificando se voce e humano", "additional verification required"})
+            if (corpo.contains(s)) return true;
+        return false;
+    }
+
+    /** O desafio do Cloudflare costuma passar sozinho em alguns segundos: espera até 15 s antes de chamar você. */
+    protected static boolean esperarDesafioPassar(WebDriver d) {
+        for (int i = 0; i < 15 && desafio(d); i++) pausa(1000);
+        return !desafio(d);
+    }
+
+    /** Desafio que não passou sozinho no meio da candidatura: para e chama você. */
+    protected Optional<Desfecho> desafioNaCandidatura(WebDriver d) {
+        if (desafio(d) && !esperarDesafioPassar(d))
+            return Optional.of(new Desfecho(Status.PRECISA_USUARIO, "CAPTCHA/verificação em " + nome() + " (\"não sou um robô\")"));
+        return Optional.empty();
+    }
+
+    /**
+     * {@code get} com prazo curto: a página do desafio pode nunca terminar de carregar e o padrão do Selenium (300 s)
+     * travava a sessão a cada conferência. Estourado o prazo, segue com o que carregou.
+     */
+    protected static void abrirComPrazo(WebDriver d, String url) {
+        var t = d.manage().timeouts();
+        Duration antes = t.getPageLoadTimeout();
+        t.pageLoadTimeout(Duration.ofSeconds(25));
+        try {
+            d.get(url);
+        } catch (TimeoutException e) {
+            // página ainda carregando (desafio/scripts): o que já está na tela é suficiente para conferir
+        } finally {
+            t.pageLoadTimeout(antes);
+        }
+    }
+
     protected Optional<Desfecho> casoEspecial(WebDriver d, String corpoNormalizado) {
         return Optional.empty();
     }
@@ -79,7 +177,7 @@ public abstract class PortalWebDriver implements PortalDriver {
                         .header("User-Agent", "Mozilla/5.0 (X11; Linux x86_64; rv:130.0) Gecko/20100101 Firefox/130.0")
                         .header("Accept-Language", "pt-BR,pt;q=0.9").timeout(Duration.ofSeconds(30)).build(),
                         HttpResponse.BodyHandlers.ofString());
-            } catch (java.net.http.HttpTimeoutException e) {
+            } catch (HttpTimeoutException e) {
                 if (tentativa >= 3) throw e;
                 pausa(3000L * tentativa);
                 continue;
@@ -141,7 +239,7 @@ public abstract class PortalWebDriver implements PortalDriver {
     }
 
     @Override
-    public void observar(java.util.function.Consumer<String> log) {
+    public void observar(Consumer<String> log) {
         if (externo != null) externo.observar(log);
     }
 
@@ -158,7 +256,7 @@ public abstract class PortalWebDriver implements PortalDriver {
         Desfecho r;
         try {
             r = fluxo(vaga, cv, dryRun, continuar);
-        } catch (org.openqa.selenium.UnhandledAlertException e) {
+        } catch (UnhandledAlertException e) {
             // ex.: "você será redirecionado ao sistema de seleção da empresa": vaga externa, não candidata por aqui
             String aviso = e.getAlertText() == null ? "" : e.getAlertText().strip();
             r = new Desfecho(Status.PULADA, MOTIVO_EXTERNA
@@ -174,7 +272,7 @@ public abstract class PortalWebDriver implements PortalDriver {
      */
     protected Desfecho noSiteDaEmpresa(WebDriver d, Vaga vaga, Cv cv, boolean dryRun, BooleanSupplier continuar, boolean nova) {
         String site = d.getCurrentUrl();
-        if (nova && com.huber.searchjob.db.CadastroRepo.dominio(site).endsWith("gupy.io")) {
+        if (nova && CadastroRepo.dominio(site).endsWith("gupy.io")) {
             // o site da empresa é uma vaga da Gupy: o driver dela já conhece o formulário (a IA genérica se perde nas máscaras)
             Vaga naGupy = new Vaga(vaga.portal(), vaga.id(), vaga.empresa(), vaga.cargo(), site, vaga.local(),
                     vaga.modalidade(), vaga.publicada(), vaga.descricao());
@@ -196,11 +294,11 @@ public abstract class PortalWebDriver implements PortalDriver {
                 Desfecho r = externo.candidatar(d, vaga, cv, dryRun, continuar);
                 abaDoSite = d.getWindowHandle();
                 return r;
-            } catch (org.openqa.selenium.UnhandledAlertException e) {
+            } catch (UnhandledAlertException e) {
                 // alert() do site ("deseja sair?", "dados salvos"): aceita e segue de onde parou
                 try {
                     d.switchTo().alert().accept();
-                } catch (org.openqa.selenium.WebDriverException ignorado) {
+                } catch (WebDriverException ignorado) {
                     // o alert já foi fechado
                 }
                 if (alerta >= 3) return new Desfecho(Status.PRECISA_USUARIO, AgenteExterno.motivo(
@@ -233,7 +331,7 @@ public abstract class PortalWebDriver implements PortalDriver {
 
     /** Abre a vaga e confere o domínio: a navegação vinda de outro portal às vezes não completa e deixa a página anterior em branco. */
     private void abrir(WebDriver d, String url) {
-        String host = java.net.URI.create(url).getHost();
+        String host = URI.create(url).getHost();
         for (int tentativa = 0; tentativa < 3; tentativa++) {
             d.get(url);
             pausa(2500);
@@ -243,7 +341,7 @@ public abstract class PortalWebDriver implements PortalDriver {
     }
 
     /** Perguntas já respondidas na vaga atual: se o formulário volta ao início e repete uma, a vaga é pulada em vez de entrar em loop. */
-    private final java.util.Set<String> perguntasDaVaga = new java.util.HashSet<>();
+    private final Set<String> perguntasDaVaga = new HashSet<>();
 
     private Desfecho fluxo(Vaga vaga, Cv cv, boolean dryRun, BooleanSupplier continuar) {
         WebDriver d = navegador.driver();
@@ -364,7 +462,7 @@ public abstract class PortalWebDriver implements PortalDriver {
                         }
                     }
                 }
-            } catch (org.openqa.selenium.StaleElementReferenceException e) {
+            } catch (StaleElementReferenceException e) {
                 return null; // a página mudou; o laço principal reavalia
             }
         }
@@ -390,9 +488,9 @@ public abstract class PortalWebDriver implements PortalDriver {
 
     /** type=number, inputmode numérico ou id "...-numeric" (LinkedIn): o campo só aceita algarismos. */
     private static boolean campoNumerico(WebElement el) {
-        String tipo = String.valueOf(el.getAttribute("type")).toLowerCase(java.util.Locale.ROOT);
-        String modo = String.valueOf(el.getAttribute("inputmode")).toLowerCase(java.util.Locale.ROOT);
-        String id = String.valueOf(el.getAttribute("id")).toLowerCase(java.util.Locale.ROOT);
+        String tipo = String.valueOf(el.getAttribute("type")).toLowerCase(Locale.ROOT);
+        String modo = String.valueOf(el.getAttribute("inputmode")).toLowerCase(Locale.ROOT);
+        String id = String.valueOf(el.getAttribute("id")).toLowerCase(Locale.ROOT);
         return tipo.equals("number") || modo.equals("numeric") || modo.equals("decimal") || id.endsWith("-numeric");
     }
 
@@ -402,14 +500,14 @@ public abstract class PortalWebDriver implements PortalDriver {
      */
     static int maxDoCampo(WebElement el) {
         int max = maxlength(el.getAttribute("maxlength"));
-        if (max > 0 || !(el instanceof org.openqa.selenium.WrapsDriver w)) return max;
+        if (max > 0 || !(el instanceof WrapsDriver w)) return max;
         try {
             Object r = ((JavascriptExecutor) w.getWrappedDriver()).executeScript(
                     "var p=arguments[0].parentElement;for(var i=0;i<4&&p;i++,p=p.parentElement){"
                             + "if(p.querySelectorAll('input,textarea,select').length>1)break;"
                             + "var m=(p.innerText||'').match(/(?:^|\\s)\\d+\\s*\\/\\s*(\\d+)(?:\\s|$)/);if(m)return m[1];}return null;", el);
             return r == null ? 0 : maxlength(r.toString());
-        } catch (org.openqa.selenium.WebDriverException e) {
+        } catch (WebDriverException e) {
             return 0;
         }
     }
@@ -449,9 +547,9 @@ public abstract class PortalWebDriver implements PortalDriver {
         String r = resposta == null ? "" : resposta.trim();
         Long salario = ehSalario(pergunta) ? valorSalario(pergunta, r) : null;
         if (salario != null)
-            r = numerico ? String.valueOf(salario) : String.format(java.util.Locale.forLanguageTag("pt-BR"), "%,d", salario);
+            r = numerico ? String.valueOf(salario) : String.format(Locale.forLanguageTag("pt-BR"), "%,d", salario);
         else if (ehNumerico(numerico, pergunta)) {
-            var m = java.util.regex.Pattern.compile("\\d+(?:[.,]\\d+)?").matcher(r);
+            var m = Pattern.compile("\\d+(?:[.,]\\d+)?").matcher(r);
             if (m.find()) r = m.group().replace(',', '.');
             else r = "0"; // "não tenho experiência..." num campo que só aceita número
         }
@@ -466,8 +564,8 @@ public abstract class PortalWebDriver implements PortalDriver {
         return r;
     }
 
-    private static final java.util.regex.Pattern VALOR = java.util.regex.Pattern.compile(
-            "(\\d{1,3}(?:\\.\\d{3})+|\\d+)(?:,\\d{1,2})?\\s*(k|mil)?\\b", java.util.regex.Pattern.CASE_INSENSITIVE);
+    private static final Pattern VALOR = Pattern.compile(
+            "(\\d{1,3}(?:\\.\\d{3})+|\\d+)(?:,\\d{1,2})?\\s*(k|mil)?\\b", Pattern.CASE_INSENSITIVE);
 
     /**
      * Valor mensal da resposta ("R$ 10.000,00/mês no modelo PJ" → 10000; "12k" → 12000). Se a pergunta cita PJ ou CLT
@@ -475,11 +573,11 @@ public abstract class PortalWebDriver implements PortalDriver {
      */
     static Long valorSalario(String pergunta, String resposta) {
         String n = Texto.normalizar(pergunta);
-        String r = resposta.toLowerCase(java.util.Locale.ROOT);
+        String r = resposta.toLowerCase(Locale.ROOT);
         int inicio = 0;
         for (String regime : new String[] {"pj", "clt"}) {
             if (!(" " + n + " ").contains(" " + regime + " ")) continue;
-            var m = java.util.regex.Pattern.compile("\\b" + regime + "\\b").matcher(r);
+            var m = Pattern.compile("\\b" + regime + "\\b").matcher(r);
             if (m.find()) inicio = m.start();
         }
         var m = VALOR.matcher(r);
@@ -493,7 +591,7 @@ public abstract class PortalWebDriver implements PortalDriver {
     private static void caberNoContador(WebElement el, String pergunta, String valor) {
         int max = maxDoCampo(el);
         if (max <= 0 || valor.length() <= max) return;
-        el.sendKeys(org.openqa.selenium.Keys.chord(org.openqa.selenium.Keys.CONTROL, "a"), org.openqa.selenium.Keys.DELETE);
+        el.sendKeys(Keys.chord(Keys.CONTROL, "a"), Keys.DELETE);
         el.sendKeys(ajustar(false, pergunta, valor, String.valueOf(max)));
     }
 
@@ -525,14 +623,14 @@ public abstract class PortalWebDriver implements PortalDriver {
                         pausa(700);
                         return;
                     }
-                } catch (org.openqa.selenium.WebDriverException e) {
+                } catch (WebDriverException e) {
                     // lista recriada enquanto digita: procura de novo
                 }
             }
         }
         String auto = el.getAttribute("aria-autocomplete");
         if ("combobox".equals(el.getAttribute("role")) || (auto != null && !auto.isBlank() && !"none".equals(auto))) {
-            el.sendKeys(org.openqa.selenium.Keys.ARROW_DOWN, org.openqa.selenium.Keys.ENTER); // lista sem texto legível: primeira sugestão
+            el.sendKeys(Keys.ARROW_DOWN, Keys.ENTER); // lista sem texto legível: primeira sugestão
             pausa(700);
         } else { // campo de texto comum: Enter poderia enviar o formulário, então só preenche o valor inteiro
             el.clear();
@@ -556,11 +654,11 @@ public abstract class PortalWebDriver implements PortalDriver {
                     pausa(500);
                     return;
                 }
-            } catch (org.openqa.selenium.WebDriverException e) {
+            } catch (WebDriverException e) {
                 // opção recriada: tenta a próxima
             }
         }
-        el.sendKeys(org.openqa.selenium.Keys.ARROW_DOWN, org.openqa.selenium.Keys.ENTER);
+        el.sendKeys(Keys.ARROW_DOWN, Keys.ENTER);
         pausa(500);
     }
 
@@ -575,7 +673,7 @@ public abstract class PortalWebDriver implements PortalDriver {
      * clique por JavaScript e depois clique real; se abrir em outra aba, passa para ela.
      */
     private boolean abrirFormulario(WebDriver d) {
-        java.util.Set<String> abas = d.getWindowHandles();
+        Set<String> abas = d.getWindowHandles();
         String url = d.getCurrentUrl();
         int campos = camposVisiveis(d);
         for (boolean real : new boolean[] {false, true}) {
@@ -584,7 +682,7 @@ public abstract class PortalWebDriver implements PortalDriver {
                     ((JavascriptExecutor) d).executeScript("arguments[0].scrollIntoView({block:'center'})", b);
                     if (real) b.click();
                     else ((JavascriptExecutor) d).executeScript("arguments[0].click()", b);
-                } catch (org.openqa.selenium.WebDriverException e) {
+                } catch (WebDriverException e) {
                     continue; // botão coberto ou recriado: tenta o próximo
                 }
                 for (int espera = 0; espera < 5; espera++) {
@@ -616,7 +714,7 @@ public abstract class PortalWebDriver implements PortalDriver {
     private static boolean visivel(WebElement e) {
         try {
             return e.isDisplayed();
-        } catch (org.openqa.selenium.WebDriverException x) {
+        } catch (WebDriverException x) {
             return false;
         }
     }
@@ -659,7 +757,7 @@ public abstract class PortalWebDriver implements PortalDriver {
             try {
                 String t = b.getText().trim();
                 if (b.isDisplayed() && !t.isEmpty() && out.size() < 12) out.add(t.length() > 40 ? t.substring(0, 40) : t);
-            } catch (org.openqa.selenium.WebDriverException ignored) {
+            } catch (WebDriverException ignored) {
                 // elemento trocado durante a leitura
             }
         }

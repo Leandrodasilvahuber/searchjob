@@ -4,7 +4,9 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -36,7 +38,7 @@ public class LinkedInDriver extends PortalWebDriver {
         // a busca pública não ordena por data (sortBy=DD é ignorado), mas o filtro de período (f_TPR) funciona: lê as
         // janelas de 24 h, 7 dias e 14 dias nessa ordem, para as mais novas entrarem antes do corte de 100, e ordena aqui
         List<Vaga> out = new ArrayList<>();
-        java.util.Set<String> ids = new java.util.HashSet<>();
+        Set<String> ids = new HashSet<>();
         int limite = Math.max(max, 100);
         janelas:
         for (int segundos : JANELAS) {

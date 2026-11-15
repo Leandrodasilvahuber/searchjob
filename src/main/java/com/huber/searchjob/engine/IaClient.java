@@ -3,16 +3,26 @@ package com.huber.searchjob.engine;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.huber.searchjob.db.IaPromptRepo;
-import com.huber.searchjob.db.IaProvedorRepo;
 import com.huber.searchjob.db.IaProvedorRepo.Provedor;
+import com.huber.searchjob.db.IaProvedorRepo;
 import com.huber.searchjob.db.KvRepo;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.stream.Stream;
 import org.springframework.stereotype.Component;
 
 /**
@@ -34,8 +44,8 @@ public class IaClient {
     }
 
     /** Uma chamada por vez em cada provedor (a Z.ai free devolve 429 com chamadas simultâneas) e o horário da última. */
-    private final Map<String, Object> travas = new java.util.concurrent.ConcurrentHashMap<>();
-    private final Map<String, Long> ultimaChamada = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<String, Object> travas = new ConcurrentHashMap<>();
+    private final Map<String, Long> ultimaChamada = new ConcurrentHashMap<>();
 
     /** Todos os provedores falharam (ou nenhum está configurado): quem chama pula a vaga em vez de travar. */
     public static final class IaIndisponivel extends IllegalStateException {
@@ -49,7 +59,7 @@ public class IaClient {
     }
 
     /** Quando cada provedor estourou o prazo pela última vez. */
-    private final Map<String, Long> estourou = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<String, Long> estourou = new ConcurrentHashMap<>();
     static final long CASTIGO_MS = 10 * 60_000L;
 
     /**
@@ -59,12 +69,22 @@ public class IaClient {
     private List<Provedor> naOrdemDeUso() {
         long agora = System.currentTimeMillis();
         return provedores().stream()
-                .sorted(java.util.Comparator.comparing(p -> agora - estourou.getOrDefault(p.nome(), 0L) < CASTIGO_MS))
+                .sorted(Comparator.comparing(p -> agora - estourou.getOrDefault(p.nome(), 0L) < CASTIGO_MS))
                 .toList();
     }
 
     public boolean configurado() {
         return !provedores().isEmpty();
+    }
+
+    /** Chamada curta para saber se alguma IA responde agora; devolve o erro, ou vazio quando respondeu. */
+    public Optional<String> falhaAoResponder() {
+        try {
+            conversar("Responda somente: OK", "OK?");
+            return Optional.empty();
+        } catch (IaIndisponivel e) {
+            return Optional.of(String.valueOf(e.getMessage()));
+        }
     }
 
     private final ThreadLocal<String> ultimoModelo = new ThreadLocal<>();
@@ -81,17 +101,14 @@ public class IaClient {
 
     /** Envia system + user e devolve o texto: tenta cada provedor e, dentro dele, cada modelo (separados por vírgula) até um responder. */
     public String conversar(String system, String user) {
-        TesteFullLog.ativar(kv.booleano(KvRepo.CONFIG, "relatorio_desktop", false));
         IllegalStateException ultima = null;
         for (Provedor p : naOrdemDeUso()) {
             for (String m : p.modelos()) {
                 try {
                     String r = chamarModelo(p, m, system, user, true);
                     ultimoModelo.set(m);
-                    TesteFullLog.texto(m, user, r); // TEMP-TESTE-FULL
                     return r;
                 } catch (IllegalStateException e) {
-                    TesteFullLog.falha(m, String.valueOf(e.getMessage())); // TEMP-TESTE-FULL
                     ultima = e;
                 }
             }
@@ -105,7 +122,7 @@ public class IaClient {
         return comChave().flatMap(p -> p.modelos().stream()).distinct().toList();
     }
 
-    private java.util.stream.Stream<Provedor> comChave() {
+    private Stream<Provedor> comChave() {
         return repo.todos().stream().filter(p -> !p.chave().isBlank() && !p.url().isBlank());
     }
 
@@ -134,9 +151,10 @@ public class IaClient {
                 try {
                     return enviar(p, modelo, system, user, Math.max(1, (fim - System.currentTimeMillis()) / 1000));
                 } catch (IllegalStateException e) {
-                    if (tentativa >= tentativas || System.currentTimeMillis() >= fim || Thread.currentThread().isInterrupted()) throw e;
+                    // sem prazo para uma chamada de verdade, a próxima tentativa só daria "não respondeu em 1s"
+                    if (tentativa >= tentativas || fim - System.currentTimeMillis() < MINIMO_POR_TENTATIVA_MS
+                            || Thread.currentThread().isInterrupted()) throw e;
                     if (e instanceof LimiteExcedido l && (l.diario || !insistirNo429)) throw e;
-                    TesteFullLog.falha(modelo, "tentativa " + tentativa + "/" + tentativas + ": " + e.getMessage()); // TEMP-TESTE-FULL
                     if (e instanceof LimiteExcedido l) dormir(l.esperaMs > 0 ? l.esperaMs : 5000L * tentativa);
                 } finally {
                     ultimaChamada.put(p.nome(), System.currentTimeMillis());
@@ -151,6 +169,8 @@ public class IaClient {
      * provedor responde em segundos.
      */
     static final long PRAZO_TOTAL_S = 90;
+    /** Uma tentativa com menos que isto de prazo não chega a receber resposta de um modelo free. */
+    static final long MINIMO_POR_TENTATIVA_MS = 15_000;
 
     private static void dormir(long ms) {
         if (ms <= 0) return;
@@ -178,9 +198,12 @@ public class IaClient {
     static LimiteExcedido limite(String provedor, String modelo, HttpResponse<String> resp) {
         String corpo = resp.body() == null ? "" : resp.body().toLowerCase();
         boolean diario = corpo.contains("per-day") || corpo.contains("per day") || corpo.contains("daily");
+        // a Z.ai free devolve 429 com code 1305 quando o servidor está cheio: passa em segundos, não é cota
+        boolean sobrecarga = corpo.contains("overloaded") || corpo.contains("\"1305\"");
         String volta = resp.headers().firstValue("X-RateLimit-Reset").map(IaClient::horario).orElse("");
-        String msg = provedor + " " + modelo + " esgotado (HTTP 429): "
-                + (diario ? "a cota diária de chamadas acabou" : "limite de requisições por minuto")
+        String msg = provedor + " " + modelo + (sobrecarga ? " sobrecarregado (HTTP 429): " : " esgotado (HTTP 429): ")
+                + (diario ? "a cota diária de chamadas acabou"
+                        : sobrecarga ? "servidor do provedor cheio, tente de novo em instantes" : "limite de requisições por minuto")
                 + (volta.isEmpty() ? "" : ", libera às " + volta)
                 + (diario ? " — use outro modelo ou ponha créditos no provedor" : "");
         return new LimiteExcedido(msg, resp.headers().firstValue("Retry-After").map(IaClient::segundosEmMs).orElse(0L), diario);
@@ -188,7 +211,7 @@ public class IaClient {
 
     private static String horario(String epochMs) {
         try {
-            return java.time.Instant.ofEpochMilli(Long.parseLong(epochMs.trim())).atZone(java.time.ZoneId.systemDefault())
+            return Instant.ofEpochMilli(Long.parseLong(epochMs.trim())).atZone(ZoneId.systemDefault())
                     .toLocalTime().withSecond(0).withNano(0).toString();
         } catch (RuntimeException e) {
             return "";
@@ -198,7 +221,7 @@ public class IaClient {
     /** {@code restanteS}: o que sobra do prazo total no provedor; a chamada não passa disso nem do timeout dele. */
     private String enviar(Provedor p, String modelo, String system, String user, long restanteS) {
         try {
-            Map<String, Object> pedido = new java.util.LinkedHashMap<>(Map.of(
+            Map<String, Object> pedido = new LinkedHashMap<>(Map.of(
                     "model", modelo,
                     "temperature", 0.1,
                     "messages", List.of(Map.of("role", "system", "content", comPromptDoModelo(modelo, system)),
@@ -217,8 +240,8 @@ public class IaClient {
             var futuro = http.sendAsync(req, HttpResponse.BodyHandlers.ofString());
             HttpResponse<String> resp;
             try {
-                resp = futuro.get(prazo, java.util.concurrent.TimeUnit.SECONDS);
-            } catch (java.util.concurrent.TimeoutException e) {
+                resp = futuro.get(prazo, TimeUnit.SECONDS);
+            } catch (TimeoutException e) {
                 futuro.cancel(true);
                 estourou.put(p.nome(), System.currentTimeMillis());
                 throw new IllegalStateException(p.nome() + " " + modelo + " não respondeu em " + prazo + "s");
@@ -226,7 +249,7 @@ public class IaClient {
                 futuro.cancel(true);
                 Thread.currentThread().interrupt();
                 throw new IllegalStateException("chamada à IA interrompida", e);
-            } catch (java.util.concurrent.ExecutionException e) {
+            } catch (ExecutionException e) {
                 throw new IllegalStateException("Falha ao chamar " + p.nome() + " (" + modelo + "): " + e.getCause(), e.getCause());
             }
             if (resp.statusCode() == 429) throw limite(p.nome(), modelo, resp);

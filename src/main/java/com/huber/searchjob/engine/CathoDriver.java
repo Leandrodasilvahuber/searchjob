@@ -1,7 +1,10 @@
 package com.huber.searchjob.engine;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.text.Normalizer;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
@@ -55,9 +58,9 @@ public class CathoDriver extends PortalWebDriver {
         Matcher m = JSON_LD.matcher(html);
         while (m.find()) {
             try {
-                var no = new com.fasterxml.jackson.databind.ObjectMapper().readTree(m.group(1));
+                var no = new ObjectMapper().readTree(m.group(1));
                 if ("JobPosting".equals(no.path("@type").asText())) return no.path("description").asText("");
-            } catch (com.fasterxml.jackson.core.JsonProcessingException ignored) {
+            } catch (JsonProcessingException ignored) {
                 // bloco JSON-LD de outro tipo ou malformado: tenta o próximo
             }
         }
@@ -80,7 +83,7 @@ public class CathoDriver extends PortalWebDriver {
     }
 
     private static String semAcento(String s) {
-        return java.text.Normalizer.normalize(s == null ? "" : s, java.text.Normalizer.Form.NFD)
+        return Normalizer.normalize(s == null ? "" : s, Normalizer.Form.NFD)
                 .replaceAll("\\p{M}+", "").toLowerCase();
     }
 

@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.huber.searchjob.db.Cofre;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -30,7 +31,7 @@ class CofreTest extends BaseIT {
         assertNotEquals("s3nh@ çãõ", c);
         assertEquals("s3nh@ çãõ", cofre.decifrar(c));
         assertNotEquals(c, cofre.cifrar("s3nh@ çãõ"), "IV aleatório: mesma senha cifra diferente");
-        assertEquals("rw-------", java.nio.file.attribute.PosixFilePermissions.toString(Files.getPosixFilePermissions(chave)));
+        assertEquals("rw-------", PosixFilePermissions.toString(Files.getPosixFilePermissions(chave)));
         assertEquals("s3nh@ çãõ", new Cofre(chave.toString()).decifrar(c), "a chave persiste entre execuções");
         assertThrows(IllegalStateException.class, () -> new Cofre(pasta.resolve("outra.key").toString()).decifrar(c));
     }

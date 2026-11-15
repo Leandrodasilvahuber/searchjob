@@ -5,8 +5,10 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.openqa.selenium.WebDriver;
 
 /** ProgramaThor: listagem pública em /jobs-<termo>; a candidatura exige login e usa o botão "Quero me candidatar". */
 public class ProgramaThorDriver extends PortalWebDriver {
@@ -78,6 +80,27 @@ public class ProgramaThorDriver extends PortalWebDriver {
     @Override
     protected String paginaLogin() {
         return "https://programathor.com.br/users/sign_in";
+    }
+
+    /** Deslogado, sai de /users/edit; com o "não sou um robô" na frente, chama você em vez de travar ou dar logado. */
+    @Override
+    public Boolean logado() {
+        return logadoPassandoDesafio("https://programathor.com.br/users/edit");
+    }
+
+    @Override
+    public boolean abrirLogin() {
+        return abrirLoginPassandoDesafio();
+    }
+
+    @Override
+    public boolean pedeCaptcha() {
+        return desafio(navegador.driver()) || super.pedeCaptcha();
+    }
+
+    @Override
+    protected Optional<Desfecho> casoEspecial(WebDriver d, String corpo) {
+        return desafioNaCandidatura(d);
     }
 
     @Override

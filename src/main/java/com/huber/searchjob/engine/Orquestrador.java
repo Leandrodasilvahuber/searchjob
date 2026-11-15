@@ -3,21 +3,28 @@ package com.huber.searchjob.engine;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.huber.searchjob.db.CandidaturaRepo;
 import com.huber.searchjob.db.Cv;
-import com.huber.searchjob.db.PortalRepo;
 import com.huber.searchjob.db.CvRepo;
 import com.huber.searchjob.db.KvRepo;
+import com.huber.searchjob.db.PortalRepo;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Deque;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BooleanSupplier;
+import org.openqa.selenium.WebDriverException;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 /** Executa a sessão de busca/candidatura em uma thread, vaga por vaga. */
@@ -34,6 +41,7 @@ public class Orquestrador {
     private final Aviso aviso;
     private final FabricaDrivers fabrica;
     private final PortalRepo portais;
+    private final Credenciais credenciais;
 
     /** Pedido de ajuda que pausa a sessão: {@code tipo} é LOGIN (login/CAPTCHA), PENDENCIA (pergunta a responder em Pendências) ou MANUAL (ação na janela do Firefox, ex.: teste do portal). */
     public record Chamado(String tipo, String portal, String vaga, String motivo) {}
@@ -42,8 +50,6 @@ public class Orquestrador {
     private volatile Chamado chamado;
     /** Motivo de a sessão ter parado sozinha (o painel mostra num alert); vazio se não houve. */
     private volatile String alerta = "";
-    /** A IA já caiu de vez nesta sessão (o alerta só abre na primeira vez). */
-    private volatile boolean iaJaFalhou;
     private final LinkedBlockingQueue<String> decisoes = new LinkedBlockingQueue<>();
 
     private volatile boolean rodando;
@@ -52,9 +58,6 @@ public class Orquestrador {
     private final AtomicInteger enviadas = new AtomicInteger();
     private final AtomicInteger puladas = new AtomicInteger();
     private final AtomicInteger erros = new AtomicInteger();
-    private final AtomicInteger encontradasTotal = new AtomicInteger(); // TEMP-TESTE-FULL
-    private final AtomicInteger jaNoHistorico = new AtomicInteger(); // TEMP-TESTE-FULL
-    private volatile long idInicial; // TEMP-TESTE-FULL
     private final Deque<Evento> log = new ArrayDeque<>();
     private Thread thread;
     private final Set<String> bloqueados = new HashSet<>();
@@ -63,7 +66,8 @@ public class Orquestrador {
 
     public Orquestrador(KvRepo kv, CandidaturaRepo candidaturas, CvRepo cvs, FiltroVaga filtro, EscolhaCv escolhaCv,
                         SituacaoService situacoes, IaClient ia, CvContexto cvContexto, Aviso aviso,
-                        FabricaDrivers fabrica, PortalRepo portais) {
+                        FabricaDrivers fabrica, PortalRepo portais, Credenciais credenciais) {
+        this.credenciais = credenciais;
         this.fabrica = fabrica;
         this.portais = portais;
         this.kv = kv;
@@ -123,7 +127,7 @@ public class Orquestrador {
     }
 
     /** Igual a {@link #aguardar(Chamado, Runnable)}, mas segue sozinho ("continuar") assim que {@code resolvido} for true (ex.: pendência respondida). */
-    private String aguardar(Chamado c, Runnable aCadaSegundo, java.util.function.BooleanSupplier resolvido) {
+    private String aguardar(Chamado c, Runnable aCadaSegundo, BooleanSupplier resolvido) {
         if (!c.tipo().equals("LOGIN") && kv.booleano(KvRepo.CONFIG, "nao_interagir", false)) {
             registrar("não interagir: pulando sem chamar você (" + c.motivo() + ")");
             return "pular";
@@ -132,7 +136,10 @@ public class Orquestrador {
         chamado = c;
         // login/CAPTCHA/ação manual se resolvem na janela do Firefox: com o navegador oculto, ela aparece agora
         NavegadorFirefox janela = c.tipo().equals("PENDENCIA") ? null : navegador;
-        if (janela != null) janela.mostrar();
+        // Indeed: login e CAPTCHA vão num navegador comum, sem automação (o Cloudflare barra o do robô)
+        boolean manual = janela != null && c.tipo().equals("LOGIN") && FabricaDrivers.loginForaDoRobo(c.portal());
+        if (manual) janela.abrirLoginManual();
+        else if (janela != null) janela.mostrar();
         registrar("aguardando", (c.tipo().equals("LOGIN")
                 ? "não logado em " + c.portal() + ", aguardando você entrar" : "vaga aguardando intervenção: pendência em " + c.portal())
                 + " (" + c.motivo() + ")", c.tipo());
@@ -156,7 +163,8 @@ public class Orquestrador {
             return "pular";
         } finally {
             chamado = null;
-            if (janela != null) janela.esconder();
+            if (manual) janela.fecharLoginManual();
+            else if (janela != null) janela.esconder();
         }
     }
 
@@ -189,14 +197,16 @@ public class Orquestrador {
             return;
         }
         if (logado == null) registrar(driver.nome() + ": não consegui confirmar o login — " + driver.diagnostico());
-        driver.abrirLogin(); // a conferência saiu da tela de login: volta para ela antes de chamar você
+        driver.abrirLogin(); // a conferência saiu da tela de login: volta para ela
+        if (entrarSozinho(driver)) return;
         garantirTelaDeLogin(driver);
         String motivo = driver.pedeCaptcha()
                 ? "o portal exige CAPTCHA: resolva e entre manualmente (marque \"lembrar-me\" para a sessão durar)"
-                : "a tela de login está aberta no Firefox: entre e clique em Resolvido";
+                : "a tela de login está aberta no Firefox: entre e clique em Resolvido (o login digitado fica salvo no .env)";
         motivo = (logado == null ? "não consegui confirmar se está logado em " : "não logado em ") + driver.nome() + " — " + motivo;
+        Map<String, String[]> digitados = new HashMap<>();
         for (int vez = 1; ; vez++) {
-            String decisao = aguardar(new Chamado("LOGIN", driver.nome(), "início", motivo));
+            String decisao = aguardar(new Chamado("LOGIN", driver.nome(), "início", motivo), () -> capturarLogin(digitados));
             if ("pular".equals(decisao)) {
                 bloqueados.add(driver.nome());
                 registrar(driver.nome() + " pulado nesta rodada");
@@ -204,6 +214,7 @@ public class Orquestrador {
             }
             if (Boolean.TRUE.equals(driver.logado())) {
                 registrar(driver.nome() + ": logado");
+                salvarDigitados(digitados);
                 return;
             }
             // a checagem pode errar: no segundo Resolvido segue de qualquer jeito, só avisa
@@ -214,6 +225,72 @@ public class Orquestrador {
             motivo = "ainda não consegui confirmar o login em " + driver.nome() + " (" + driver.diagnostico()
                     + "). Confira na janela do Firefox; se já está logado, clique em Resolvido de novo para seguir";
         }
+    }
+
+    /**
+     * Tenta entrar com o login do .env, seguindo até 3 telas (portal → "Entrar com LinkedIn" → login do LinkedIn).
+     * Para no CAPTCHA, na confirmação pelo celular ou na senha recusada: aí quem entra é você.
+     */
+    private boolean entrarSozinho(PortalDriver driver) {
+        NavegadorFirefox nav = navegador;
+        if (nav == null || FabricaDrivers.loginForaDoRobo(driver.nome())) return false;
+        try {
+            var d = nav.driver();
+            for (int tela = 0; tela < 3; tela++) {
+                if (driver.pedeCaptcha() || LoginAutomatico.pedeCelular(d)) break;
+                String site = Credenciais.chaveDoSite(d.getCurrentUrl());
+                Optional<Credenciais.Login> login = credenciais.de(site);
+                if (login.isEmpty() || !LoginAutomatico.entrar(d, login.get().email(), login.get().senha())) {
+                    // sem login para este site: a Sólides só entra pelo LinkedIn
+                    if (tela == 0 && credenciais.de("linkedin").isPresent() && LoginAutomatico.entrarComLinkedin(d)) continue;
+                    break;
+                }
+                registrar(driver.nome() + ": entrei com o login do .env (" + site + ")");
+                if (LoginAutomatico.senhaRecusada(d)) {
+                    registrar("erro", driver.nome() + ": senha recusada em " + site + " — confira o .env", null);
+                    return false;
+                }
+                if (LoginAutomatico.pedeCelular(d)) {
+                    registrar(driver.nome() + ": " + site + " pediu confirmação no celular");
+                    return false;
+                }
+                if (!TelaDeLogin.telaDeLogin(d) && Boolean.TRUE.equals(driver.logado())) {
+                    registrar(driver.nome() + ": logado");
+                    return true;
+                }
+            }
+        } catch (RuntimeException e) {
+            registrar(driver.nome() + ": login automático falhou: " + e.getMessage());
+        }
+        if (Boolean.TRUE.equals(driver.logado())) return true;
+        driver.abrirLogin();
+        return false;
+    }
+
+    /** Enquanto você entra à mão: guarda o último usuário/senha digitados em cada site (salvos se o login confirmar). */
+    private void capturarLogin(Map<String, String[]> digitados) {
+        NavegadorFirefox nav = navegador;
+        if (nav == null) return;
+        try {
+            var d = nav.driver();
+            String site = Credenciais.chaveDoSite(d.getCurrentUrl());
+            String[] lido = LoginAutomatico.ler(d);
+            if (site == null || lido[1] == null) return;
+            String[] antes = digitados.get(site);
+            digitados.put(site, new String[] {lido[0] != null ? lido[0] : antes == null ? null : antes[0], lido[1]});
+        } catch (RuntimeException ignorado) {
+            // a janela trocou de página no meio da leitura
+        }
+    }
+
+    private void salvarDigitados(Map<String, String[]> digitados) {
+        digitados.forEach((site, l) -> {
+            if (l[0] == null || l[1] == null) return;
+            Optional<Credenciais.Login> atual = credenciais.de(site);
+            if (atual.isPresent() && atual.get().email().equals(l[0]) && atual.get().senha().equals(l[1])) return;
+            credenciais.salvar(site, l[0], l[1]);
+            registrar("login de " + site + " salvo no .env (" + l[0] + ")");
+        });
     }
 
     /**
@@ -257,7 +334,6 @@ public class Orquestrador {
         puladas.set(0);
         erros.set(0);
         alerta = "";
-        iaJaFalhou = false;
         log.clear();
         thread = new Thread(() -> executar(full), "searchjob-sessao");
         thread.setDaemon(true);
@@ -289,13 +365,23 @@ public class Orquestrador {
 
     private void registrar(String tipo, String linha, String detalhe) {
         synchronized (this) {
-            log.addFirst(new Evento(java.time.LocalTime.now().withNano(0).toString(), tipo, linha, detalhe));
+            log.addFirst(new Evento(LocalTime.now().withNano(0).toString(), tipo, linha, detalhe));
             while (log.size() > 80) log.removeLast();
             mensagem = linha;
         }
     }
 
     private void executar(boolean full) {
+        // tudo depende da IA: sem resposta dela a busca nem começa
+        registrar("conferindo a IA…");
+        Optional<String> falha = ia.falhaAoResponder();
+        if (falha.isPresent()) {
+            alerta = "A IA não respondeu e a busca não foi iniciada. Confira os provedores em Portais e IA. (" + falha.get() + ")";
+            registrar("erro", "IA indisponível — busca não iniciada", falha.get());
+            aviso.chamarUsuario();
+            rodando = false;
+            return;
+        }
         NavegadorFirefox navegador = new NavegadorFirefox();
         navegador.ocultar(kv.booleano(KvRepo.CONFIG, "navegador_oculto", false));
         this.navegador = navegador;
@@ -317,9 +403,6 @@ public class Orquestrador {
             drivers.forEach(d -> d.observar(this::registrar));
             registrar((full ? "Full search iniciado (vagas externas pela IA)" : "sessão iniciada")
                     + (dryRun ? " · dry-run" : ""));
-            encontradasTotal.set(0); // TEMP-TESTE-FULL
-            jaNoHistorico.set(0); // TEMP-TESTE-FULL
-            idInicial = candidaturas.listar("", "").stream().mapToLong(c -> c.id()).max().orElse(0); // TEMP-TESTE-FULL
             Set<String> vistas = new HashSet<>();
             Set<String> feitas = new HashSet<>();
             bloqueados.clear();
@@ -346,7 +429,6 @@ public class Orquestrador {
                         }
                     }
                     if (vagas == null) continue;
-                    encontradasTotal.addAndGet(vagas.size()); // TEMP-TESTE-FULL
                     if (vagas.isEmpty()) registrar(driver.nome() + ": nenhuma vaga para \"" + termo.trim()
                             + "\" (o portal pode não ter essa categoria)");
                     int jaFeitas = 0;
@@ -366,44 +448,24 @@ public class Orquestrador {
                             rodando = false;
                         }
                     }
-                    jaNoHistorico.addAndGet(jaFeitas); // TEMP-TESTE-FULL
                     if (jaFeitas > 0) registrar(driver.nome() + ": " + jaFeitas + " de " + vagas.size()
                             + " vaga(s) de \"" + termo.trim() + "\" já estavam no histórico e foram ignoradas");
                 }
             }
             registrar("✨ terminei — " + processadas.get() + " processadas · " + enviadas.get() + " enviadas · "
                     + puladas.get() + " puladas · " + erros.get() + " erros");
-            if (kv.booleano(KvRepo.CONFIG, "relatorio_desktop", false)) escreverEstatisticas(); // TEMP-TESTE-FULL
             if (rodando) aviso.fim(); // não toca se o usuário parou a sessão
         } catch (Exception e) {
             // parar() interrompe a thread: o driver JDBC/Selenium reclama disso, mas não é falha
-            registrar(rodando ? "sessão interrompida: " + e.getMessage() : "sessão parada pelo usuário");
+            if (rodando) LoggerFactory.getLogger(Orquestrador.class).error("sessão interrompida", e);
+            registrar(rodando ? "sessão interrompida: " + (e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName())
+                    : "sessão parada pelo usuário");
         } finally {
             drivers.forEach(PortalDriver::fechar);
             navegador.fechar();
             this.navegador = null;
             rodando = false;
         }
-    }
-
-    /** TEMP-TESTE-FULL: resumo da sessão por portal e status, com os motivos de pulada/erro. */
-    private void escreverEstatisticas() {
-        TesteFullLog.ativar(true); // só chega aqui com o checkbox marcado
-        var novas = candidaturas.listar("", "").stream().filter(c -> c.id() > idInicial).toList();
-        StringBuilder sb = new StringBuilder();
-        sb.append("Vagas encontradas nas buscas: ").append(encontradasTotal.get()).append('\n')
-                .append("Já no histórico (ignoradas): ").append(jaNoHistorico.get()).append('\n')
-                .append("Processadas (novas): ").append(processadas.get()).append('\n')
-                .append("Enviadas: ").append(enviadas.get()).append(" · Puladas: ").append(puladas.get())
-                .append(" · Erros/falhas: ").append(erros.get()).append("\n\nPor portal e status:\n");
-        novas.stream().collect(java.util.stream.Collectors.groupingBy(c -> c.portal() + " · " + c.status(),
-                java.util.TreeMap::new, java.util.stream.Collectors.counting()))
-                .forEach((k, v) -> sb.append("  ").append(k).append(": ").append(v).append('\n'));
-        sb.append("\nMotivos de pulada/erro/pendência:\n");
-        novas.stream().filter(c -> !"enviada".equals(c.status()) && !"dry_run".equals(c.status()))
-                .forEach(c -> sb.append("  [").append(c.portal()).append("] ").append(c.status()).append(" — ")
-                        .append(c.empresa()).append(" / ").append(c.cargo()).append(" — ").append(c.motivo()).append('\n'));
-        TesteFullLog.estatisticas(sb.toString());
     }
 
     private void pular(Vaga v, String rotulo, String motivo) {
@@ -419,8 +481,9 @@ public class Orquestrador {
         Vaga v = driver.detalhar(vaga);
         String rotulo = v.empresa() + " — " + v.cargo();
         registrar("encontrada", "vaga encontrada: " + rotulo, null);
-        // só recência e vaga em inglês são decididas por código; stack, local e tipo de vaga ficam com a IA
-        Optional<String> descarte = filtro.motivoIdioma(v).or(() -> filtro.motivoRecencia(v, LocalDate.now()));
+        // recência, vaga em inglês e local claro (presencial/híbrido fora de BA/MG) por código; o resto fica com a IA
+        Optional<String> descarte = filtro.motivoIdioma(v).or(() -> filtro.motivoRecencia(v, LocalDate.now()))
+                .or(() -> filtro.motivoLocal(v));
         if (descarte.isPresent()) {
             pular(v, rotulo, descarte.get());
             return;
@@ -454,16 +517,16 @@ public class Orquestrador {
             try {
                 d = driver.candidatar(v, cv.get(), kv.booleano(KvRepo.CONFIG, "dry_run", true), () -> rodando); // lê a cada tentativa: o checkbox vale na hora
             } catch (IaClient.IaIndisponivel e) {
-                iaFalhou(rotulo, e);
-                d = new PortalDriver.Desfecho(PortalDriver.Status.PULADA, "IA indisponível");
+                iaFalhou(rotulo, e); // para a sessão: a vaga fica pendente e entra de novo na próxima
+                d = new PortalDriver.Desfecho(PortalDriver.Status.ERRO, "IA indisponível");
             } catch (Exception e) {
                 d = new PortalDriver.Desfecho(PortalDriver.Status.ERRO, String.valueOf(e.getMessage()));
                 // Firefox travado/morto (timeout de comando): fecha para a próxima vaga abrir um navegador novo
-                if (e instanceof org.openqa.selenium.WebDriverException) driver.fechar();
+                if (e instanceof WebDriverException) driver.fechar();
             }
             if (d.status() != PortalDriver.Status.PRECISA_USUARIO || !rodando) break;
             // a mesma pendência de novo e de novo (resposta que nunca é aceita): pula a vaga em vez de travar a sessão
-            repetidos = java.util.Objects.equals(d.motivo(), ultimoMotivo) ? repetidos + 1 : 0;
+            repetidos = Objects.equals(d.motivo(), ultimoMotivo) ? repetidos + 1 : 0;
             ultimoMotivo = d.motivo();
             if (repetidos >= 1 && !pedeLogin(d.motivo())) {
                 pulouChamado = true;
@@ -556,28 +619,29 @@ public class Orquestrador {
     }
 
     /**
-     * Pede à IA a avaliação da vaga (as tentativas e o fallback ficam no IaClient). Sem resposta, pula a vaga sem gravá-la
-     * e devolve null; a sessão segue para a próxima.
+     * Pede à IA a avaliação da vaga (as tentativas e o fallback ficam no IaClient). Devolve null sem gravar a vaga, que
+     * entra de novo na próxima sessão: IA fora do ar para a busca; resposta sem JSON válido pula só esta vaga.
      */
     private JsonNode avaliar(Vaga v, String rotulo) {
         try {
             return ia.conversarJson(AVALIA_SYSTEM, avaliaPedido(v));
+        } catch (IaClient.IaIndisponivel e) {
+            iaFalhou(rotulo, e);
+            return null;
         } catch (RuntimeException e) {
             if (!rodando) return null; // parado pelo usuário
-            iaFalhou(rotulo, e);
             puladas.incrementAndGet();
-            registrar("pulada", "vaga pulada: " + rotulo + " (IA indisponível)", e.getMessage());
+            registrar("pulada", "vaga pulada: " + rotulo + " (a IA não devolveu uma avaliação válida)", e.getMessage());
             return null;
         }
     }
 
-    /** Todas as IAs falharam: na primeira vez da sessão abre o alerta no painel e bipa; depois só registra no log. */
+    /** Todas as IAs falharam: para a busca, abre o alerta no painel e bipa. */
     private void iaFalhou(String rotulo, RuntimeException e) {
-        if (!rodando || iaJaFalhou) return;
-        iaJaFalhou = true;
-        alerta = "A IA não respondeu (OpenRouter e Z.ai falharam) na vaga " + rotulo
-                + ". A vaga foi pulada e a busca segue; se continuar falhando, confira as chaves em Config.";
-        registrar("erro", "IA indisponível", e.getMessage());
+        if (!rodando) return; // parado pelo usuário
+        rodando = false;
+        alerta = "A IA parou de responder na vaga " + rotulo + " e a busca foi parada. Confira os provedores em Portais e IA.";
+        registrar("erro", "IA indisponível — busca parada", e.getMessage());
         aviso.chamarUsuario();
     }
 
@@ -590,16 +654,22 @@ public class Orquestrador {
     }
 
     private static final String AVALIA_SYSTEM = """
-            Você avalia se uma vaga combina com o candidato. Responda SOMENTE com JSON:
+            Você avalia se uma vaga combina com o candidato, um dev backend/full stack sênior. Responda SOMENTE com JSON:
             {"candidatar": true|false, "cv": "nome exato de um dos CVs ou vazio", "motivo": "curto"}.
-            Pule vagas que exigem inglês falado/reuniões em inglês, stack principal fora do perfil, estágio ou fora do Brasil.
-            Local e modalidade (remoto, híbrido ou presencial, em qualquer cidade do Brasil) NUNCA são motivo para pular: o candidato aceita todos.
+            Pule quando:
+            - o cargo não é de desenvolvimento de software (professor, instrutor, coordenador/analista de infraestrutura,
+              suporte, QA manual, dados/BI puro, vendas, produto);
+            - é estágio, júnior ou trainee;
+            - exige inglês falado (reuniões, entrevista, calls em inglês) ou é fora do Brasil;
+            - a stack principal está fora do perfil do currículo;
+            - o local não cabe na regra de MODALIDADE abaixo.
             """;
 
     private String avaliaPedido(Vaga v) {
         String descr = v.descricao() == null ? "" : v.descricao();
         return "VAGA: " + v.empresa() + " — " + v.cargo() + " (" + v.local() + ", " + v.modalidade() + ")\n"
                 + (descr.length() > 4000 ? descr.substring(0, 4000) : descr)
+                + "\n\nMODALIDADE: " + Localidade.de(kv).regraParaPrompt()
                 + "\n\nPREFERÊNCIAS: " + kv.todos(KvRepo.PREF)
                 + "\nCVs DISPONÍVEIS: " + Arrays.toString(cvs.todos().stream().map(Cv::nome).toArray())
                 + "\n\nCURRÍCULO:\n" + cvContexto.textoCvs();

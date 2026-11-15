@@ -7,16 +7,22 @@ import com.huber.searchjob.db.Cv;
 import com.huber.searchjob.db.KvRepo;
 import com.huber.searchjob.engine.PortalDriver.Desfecho;
 import com.huber.searchjob.engine.PortalDriver.Status;
+import java.io.File;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import org.openqa.selenium.By;
 import org.openqa.selenium.JavascriptExecutor;
+import org.openqa.selenium.Keys;
+import org.openqa.selenium.StaleElementReferenceException;
 import org.openqa.selenium.WebDriver;
+import org.openqa.selenium.WebDriverException;
 import org.openqa.selenium.WebElement;
+import org.openqa.selenium.support.ui.Select;
 
 /**
  * Candidatura no site da empresa (vaga externa no Full search): cada site tem um formulário diferente, então a IA decide
@@ -113,8 +119,10 @@ public class AgenteExterno {
                 }
                 default -> { }
             }
-            if (r.path("cadastro").asBoolean(false)) salvarCadastro(d, v, r.path("metodo").asText("senha"));
+            String urlDoPasso = d.getCurrentUrl();
             Desfecho fim = executar(d, v, cv, els, r.path("acoes"), dryRun, passo);
+            // depois das ações: a senha nova só existe quando o campo {{SENHA}} foi digitado
+            if (r.path("cadastro").asBoolean(false)) salvarCadastro(urlDoPasso, v, r.path("metodo").asText("senha"));
             if (fim != null) return fim;
             pausa(3000);
         }
@@ -162,7 +170,7 @@ public class AgenteExterno {
                     case "clicar", "enviar" -> clicar(d, e);
                     default -> tipo + " " + id + ": ação desconhecida";
                 });
-            } catch (org.openqa.selenium.WebDriverException x) {
+            } catch (WebDriverException x) {
                 feito.add(tipo + " " + id + " falhou: " + resumir(x.getMessage(), 100));
             } finally {
                 d.switchTo().defaultContent();
@@ -199,8 +207,7 @@ public class AgenteExterno {
         return CadastroRepo.plataforma(CadastroRepo.dominio(url));
     }
 
-    private void salvarCadastro(WebDriver d, Vaga v, String metodo) {
-        String url = d.getCurrentUrl();
+    private void salvarCadastro(String url, Vaga v, String metodo) {
         if (cadastros.doSite(url).isPresent() && !senhasNovas.containsKey(chave(url))) return; // já tinha conta: só entrou
         boolean comSenha = !"google".equals(metodo) && !"linkedin".equals(metodo);
         // a IA às vezes marca cadastro num clique comum: conta com senha só existe se a senha nova foi digitada
@@ -269,7 +276,7 @@ public class AgenteExterno {
     }
 
     private static void redigitar(WebElement el, String digitos) {
-        el.sendKeys(org.openqa.selenium.Keys.chord(org.openqa.selenium.Keys.CONTROL, "a"), org.openqa.selenium.Keys.DELETE);
+        el.sendKeys(Keys.chord(Keys.CONTROL, "a"), Keys.DELETE);
         digitar(el, digitos);
     }
 
@@ -288,7 +295,7 @@ public class AgenteExterno {
 
     /** Radio, checkbox ou opção de lista: clicar marca a resposta sem trocar de página. */
     private static boolean opcao(Elemento e) {
-        return java.util.Set.of("radio", "checkbox", "option", "switch").contains(e.tipo());
+        return Set.of("radio", "checkbox", "option", "switch").contains(e.tipo());
     }
 
     private static boolean telefone(Elemento e) {
@@ -304,13 +311,13 @@ public class AgenteExterno {
             rolar(d, el);
             try {
                 el.click();
-            } catch (org.openqa.selenium.WebDriverException x) {
+            } catch (WebDriverException x) {
                 ((JavascriptExecutor) d).executeScript("arguments[0].click()", el);
             }
             if (valor.isBlank() || opcao(e)) return "clicou na opção \"" + resumir(e.rotulo(), 40) + "\"";
             return escolherNaLista(d, e, valor);
         }
-        org.openqa.selenium.support.ui.Select s = new org.openqa.selenium.support.ui.Select(el);
+        Select s = new Select(el);
         String alvo = Texto.normalizar(valor);
         List<WebElement> opcoes = s.getOptions();
         for (int fase = 0; fase < 2; fase++)
@@ -335,7 +342,7 @@ public class AgenteExterno {
         for (WebElement o : d.findElements(By.cssSelector("[role=option],[role=menuitem],.MuiMenuItem-root,[class*=option]")))
             try {
                 if (o.isDisplayed() && !o.getText().isBlank()) opcoes.add(o);
-            } catch (org.openqa.selenium.StaleElementReferenceException ignorado) {
+            } catch (StaleElementReferenceException ignorado) {
                 // lista redesenhada
             }
         for (int fase = 0; fase < 2; fase++)
@@ -349,14 +356,14 @@ public class AgenteExterno {
                 }
             }
         List<String> textos = opcoes.stream().limit(15).map(o -> resumir(o.getText(), 40)).toList();
-        d.switchTo().activeElement().sendKeys(org.openqa.selenium.Keys.ESCAPE);
+        d.switchTo().activeElement().sendKeys(Keys.ESCAPE);
         return "selecionar \"" + valor + "\": opção não existe em \"" + resumir(e.rotulo(), 40) + "\""
                 + (textos.isEmpty() ? " (a lista não abriu)" : "; opções: " + textos);
     }
 
     /** Anexa o PDF do CV no input de arquivo (o elemento indicado ou o primeiro input file do mesmo frame). */
     private static String anexar(WebDriver d, Elemento e, Cv cv) {
-        if (cv == null || cv.arquivoPdf() == null || !new java.io.File(cv.arquivoPdf()).isFile())
+        if (cv == null || cv.arquivoPdf() == null || !new File(cv.arquivoPdf()).isFile())
             return "anexar CV: arquivo do CV não encontrado";
         WebElement el = achar(d, e);
         if (el == null || !"file".equals(el.getAttribute("type")))
@@ -373,7 +380,7 @@ public class AgenteExterno {
     private static String clicar(WebDriver d, Elemento e) {
         WebElement el = achar(d, e);
         if (el == null) return "clicar " + e.id() + ": sumiu";
-        java.util.Set<String> abas = d.getWindowHandles();
+        Set<String> abas = d.getWindowHandles();
         rolar(d, el);
         // "você será redirecionado ao site da empresa" (Gupy e outros) em alert/confirm: aceita sem travar o Selenium
         // e bloqueia a janela nativa de escolher arquivo (clique na área de "anexar foto/CV"): ela trava o Firefox inteiro
@@ -383,7 +390,7 @@ public class AgenteExterno {
         if ("file".equals(el.getAttribute("type"))) return "clicar " + e.id() + ": campo de arquivo, use anexar_cv";
         try {
             el.click();
-        } catch (org.openqa.selenium.WebDriverException x) { // coberto por banner/overlay: clique por JavaScript
+        } catch (WebDriverException x) { // coberto por banner/overlay: clique por JavaScript
             ((JavascriptExecutor) d).executeScript("arguments[0].click()", el);
         }
         pausa(1500);
@@ -455,7 +462,7 @@ public class AgenteExterno {
                 if (!f.isDisplayed() || f.getSize().getHeight() < 150 || f.getSize().getWidth() < 200) continue;
                 d.switchTo().frame(f);
                 lerFrame(d, "f" + i + "e", i, out);
-            } catch (org.openqa.selenium.WebDriverException e) {
+            } catch (WebDriverException e) {
                 // iframe recriado ou bloqueado: fica de fora
             } finally {
                 d.switchTo().defaultContent();
@@ -486,7 +493,7 @@ public class AgenteExterno {
             Object r = ((JavascriptExecutor) d).executeScript("return document.body ? document.body.innerText : ''");
             String t = String.valueOf(r).replaceAll("\\s+", " ").trim();
             return t.length() > 3000 ? t.substring(0, 3000) : t;
-        } catch (org.openqa.selenium.WebDriverException e) {
+        } catch (WebDriverException e) {
             return "";
         }
     }

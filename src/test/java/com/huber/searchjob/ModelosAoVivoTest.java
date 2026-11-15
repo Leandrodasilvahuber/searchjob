@@ -12,6 +12,7 @@ import java.nio.file.StandardCopyOption;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.sqlite.SQLiteDataSource;
 
 /** Teste manual contra o OpenRouter real: mvn test -Dtest=ModelosAoVivoTest -Dlive=true -Dmodelos=a,b. Usa uma cópia do banco. */
 @EnabledIfSystemProperty(named = "live", matches = "true")
@@ -21,7 +22,7 @@ class ModelosAoVivoTest {
         Path copia = Files.createTempFile("searchjob-live", ".db");
         copia.toFile().deleteOnExit(); // a cópia contém a chave do OpenRouter
         Files.copy(Path.of("data/searchjob.db"), copia, StandardCopyOption.REPLACE_EXISTING);
-        var ds = new org.sqlite.SQLiteDataSource();
+        var ds = new SQLiteDataSource();
         ds.setUrl("jdbc:sqlite:" + copia);
         JdbcClient jdbc = JdbcClient.create(ds);
         KvRepo kv = new KvRepo(jdbc);

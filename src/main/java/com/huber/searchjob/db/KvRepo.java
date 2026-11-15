@@ -3,8 +3,10 @@ package com.huber.searchjob.db;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
+import org.springframework.web.server.ResponseStatusException;
 
 /** Acesso às tabelas chave/valor: dado_fixo, preferencia e config. */
 @Repository
@@ -22,7 +24,7 @@ public class KvRepo {
     /** Lança 404 se a tabela não é uma das três de chave/valor. */
     public static void valida(String tabela) {
         if (!TABELAS.contains(tabela))
-            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND);
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
     }
 
     /** Valor numérico da configuração; usa o padrão se estiver vazio ou inválido (evita derrubar a sessão). */

@@ -9,6 +9,8 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -17,7 +19,11 @@ import java.util.List;
 import java.util.function.BooleanSupplier;
 import org.openqa.selenium.By;
 import org.openqa.selenium.JavascriptExecutor;
+import org.openqa.selenium.OutputType;
+import org.openqa.selenium.StaleElementReferenceException;
+import org.openqa.selenium.TakesScreenshot;
 import org.openqa.selenium.WebDriver;
+import org.openqa.selenium.WebDriverException;
 import org.openqa.selenium.WebElement;
 
 /**
@@ -124,7 +130,7 @@ public class GupyDriver implements PortalDriver {
                             + diagnosticoPagina(d));
                 Desfecho fim = passo(d, vaga, cv, dryRun, continuar, contexto, passo);
                 if (fim != null) return fim;
-            } catch (org.openqa.selenium.StaleElementReferenceException e) {
+            } catch (StaleElementReferenceException e) {
                 pausa(1000); // a página mudou no meio do passo: reavalia do começo
             }
         }
@@ -168,10 +174,10 @@ public class GupyDriver implements PortalDriver {
     /** Foto da janela do robô no momento do erro, em data/erros (só a janela do Firefox dirigido, não a sua tela). Usada também pelos outros portais. */
     static String capturar(WebDriver d) {
         try {
-            java.nio.file.Path dir = java.nio.file.Path.of("data", "erros");
-            java.nio.file.Files.createDirectories(dir);
-            java.nio.file.Path png = dir.resolve("gupy-" + System.currentTimeMillis() + ".png");
-            java.nio.file.Files.write(png, ((org.openqa.selenium.TakesScreenshot) d).getScreenshotAs(org.openqa.selenium.OutputType.BYTES));
+            Path dir = Path.of("data", "erros");
+            Files.createDirectories(dir);
+            Path png = dir.resolve("gupy-" + System.currentTimeMillis() + ".png");
+            Files.write(png, ((TakesScreenshot) d).getScreenshotAs(OutputType.BYTES));
             return png.toString();
         } catch (Exception e) {
             return "indisponível";
@@ -239,7 +245,7 @@ public class GupyDriver implements PortalDriver {
      * ele aparece também no cabeçalho de páginas com a sessão já ativa (falso positivo que prendia a retomada).
      */
     private static boolean paginaDeLogin(WebDriver d, String url) {
-        String caminho = java.net.URI.create(url).getPath();
+        String caminho = URI.create(url).getPath();
         if (caminho != null && (caminho.contains("/login") || caminho.contains("/signin"))) return true;
         return d.findElements(By.cssSelector("input[type=password]")).stream().anyMatch(WebElement::isDisplayed);
     }
@@ -278,7 +284,7 @@ public class GupyDriver implements PortalDriver {
                             + "e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));"
                             + "e.dispatchEvent(new Event('blur',{bubbles:true}));", el, valor);
             if (valor.equals(valor(el))) return;
-        } catch (org.openqa.selenium.WebDriverException e) {
+        } catch (WebDriverException e) {
             // cai no teclado abaixo
         }
         el.sendKeys(valor);

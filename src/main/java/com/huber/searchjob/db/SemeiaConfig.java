@@ -1,5 +1,8 @@
 package com.huber.searchjob.db;
 
+import com.huber.searchjob.engine.CvContexto;
+import com.huber.searchjob.engine.Localidade;
+import com.huber.searchjob.engine.RespostasFixas;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.core.annotation.Order;
@@ -34,6 +37,17 @@ public class SemeiaConfig implements ApplicationRunner {
             provedores.prazoMinimo(180);
             kv.put(KvRepo.CONFIG, "migrou_prazo_ia_180", "true");
         }
+        // fatos do candidato que antes estavam escritos no código: agora editáveis em Dados fixos e Preferências
+        padrao(KvRepo.DADO, RespostasFixas.ANOS, RespostasFixas.ANOS_PADRAO);
+        padrao(KvRepo.DADO, CvContexto.AREAS, CvContexto.AREAS_PADRAO);
+        padrao(KvRepo.DADO, "disponibilidade_inicio", "Imediata.");
+        padrao(KvRepo.PREF, Localidade.PRESENCIAL, Localidade.PRESENCIAL_PADRAO);
+        padrao(KvRepo.PREF, Localidade.HIBRIDO, Localidade.HIBRIDO_PADRAO);
+        kv.remover(KvRepo.CONFIG, "relatorio_desktop");
         prompts.semear(provedores.todos().stream().flatMap(p -> p.modelos().stream()).distinct().toList());
+    }
+
+    private void padrao(String tabela, String chave, String valor) {
+        if (kv.get(tabela, chave, null) == null) kv.put(tabela, chave, valor);
     }
 }

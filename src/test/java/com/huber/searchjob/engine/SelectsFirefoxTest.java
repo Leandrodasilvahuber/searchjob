@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
+import org.mockito.Mockito;
 import org.openqa.selenium.By;
 import org.openqa.selenium.WebDriver;
 import org.openqa.selenium.support.ui.Select;
@@ -54,10 +56,10 @@ class SelectsFirefoxTest {
             d.get("data:text/html;charset=utf-8,<div>Possui CNH?<select id=a><option value=''>Selecione</option>"
                     + "<option value=s>Sim</option><option value=n>Não</option></select></div>"
                     + "<div>UF<select id=b><option value=sp selected>SP</option><option value=rj>RJ</option></select></div>");
-            SituacaoService svc = org.mockito.Mockito.mock(SituacaoService.class);
-            org.mockito.Mockito.when(svc.resolver(org.mockito.ArgumentMatchers.eq("Gupy"), org.mockito.ArgumentMatchers.contains("CNH"),
-                    org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyBoolean(),
-                    org.mockito.ArgumentMatchers.any()))
+            SituacaoService svc = Mockito.mock(SituacaoService.class);
+            Mockito.when(svc.resolver(ArgumentMatchers.eq("Gupy"), ArgumentMatchers.contains("CNH"),
+                    ArgumentMatchers.any(), ArgumentMatchers.any(), ArgumentMatchers.anyBoolean(),
+                    ArgumentMatchers.any()))
                     .thenReturn(new SituacaoService.Resultado(SituacaoService.Tipo.APLICADA, "Não", 1));
             assertEquals(null, Selects.preencher(d, svc, "Gupy", "", null, () -> true));
             assertEquals("n", d.findElement(By.id("a")).getAttribute("value"));

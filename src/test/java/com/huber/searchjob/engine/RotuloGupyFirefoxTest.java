@@ -2,6 +2,9 @@ package com.huber.searchjob.engine;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.openqa.selenium.By;
@@ -10,7 +13,7 @@ import org.openqa.selenium.WebDriver;
 /** Rótulo do campo no Gupy: pergunta atrás da dica, label curto preservado e sem pegar a pergunta de outro campo. */
 class RotuloGupyFirefoxTest {
     private static String pagina(String html) {
-        return "data:text/html;charset=utf-8," + java.net.URLEncoder.encode(html, java.nio.charset.StandardCharsets.UTF_8).replace("+", "%20");
+        return "data:text/html;charset=utf-8," + URLEncoder.encode(html, StandardCharsets.UTF_8).replace("+", "%20");
     }
 
     @Test
@@ -33,7 +36,7 @@ class RotuloGupyFirefoxTest {
             assertEquals("UF", GupyDriver.rotulo(d, d.findElement(By.id("u"))));
             assertEquals("Nome completo", GupyDriver.rotulo(d, d.findElement(By.id("n"))));
             String semPergunta = GupyDriver.rotulo(d, d.findElement(By.id("x")));
-            org.junit.jupiter.api.Assertions.assertFalse(semPergunta.contains("filas"), "não pode pegar a pergunta de outro campo: " + semPergunta);
+            Assertions.assertFalse(semPergunta.contains("filas"), "não pode pegar a pergunta de outro campo: " + semPergunta);
         } finally {
             nav.fechar();
         }

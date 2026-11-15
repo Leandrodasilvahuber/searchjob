@@ -10,19 +10,25 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.huber.searchjob.db.IaPromptRepo;
 import com.huber.searchjob.db.IaProvedorRepo;
 import com.huber.searchjob.db.KvRepo;
 import com.sun.net.httpserver.HttpServer;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
 
 /** IaClient contra um servidor HTTP local que faz o papel do OpenRouter (/or) e da Z.ai (/zai). */
 class IaClientFallbackTest {
@@ -36,7 +42,7 @@ class IaClientFallbackTest {
     private final List<String> corpos = new CopyOnWriteArrayList<>();
     private IaClient ia;
     /** Rotas cujo 429 é o da cota diária do OpenRouter. */
-    private final java.util.Set<String> cota = new java.util.HashSet<>();
+    private final Set<String> cota = new HashSet<>();
     private IaProvedorRepo repo;
 
     @BeforeEach
@@ -71,7 +77,7 @@ class IaClientFallbackTest {
             }
             x.close();
         });
-        srv.setExecutor(java.util.concurrent.Executors.newCachedThreadPool());
+        srv.setExecutor(Executors.newCachedThreadPool());
         srv.start();
         String base = "http://127.0.0.1:" + srv.getAddress().getPort();
         cfg.put("openrouter_url", base + "/or");
@@ -84,7 +90,7 @@ class IaClientFallbackTest {
         cfg.put("zai_intervalo_ms", "0");
         cfg.put("fallback_zai", "true");
         KvRepo kv = mock(KvRepo.class);
-        when(kv.get(anyString(), anyString(), org.mockito.ArgumentMatchers.any())).thenAnswer(i -> cfg.getOrDefault(i.getArgument(1), i.getArgument(2)));
+        when(kv.get(anyString(), anyString(), ArgumentMatchers.any())).thenAnswer(i -> cfg.getOrDefault(i.getArgument(1), i.getArgument(2)));
         when(kv.booleano(anyString(), anyString(), anyBoolean())).thenAnswer(i -> Boolean.parseBoolean(
                 cfg.getOrDefault(i.getArgument(1), String.valueOf((boolean) i.getArgument(2)))));
         when(kv.inteiro(anyString(), anyString(), anyInt())).thenAnswer(i -> Integer.parseInt(
@@ -98,7 +104,7 @@ class IaClientFallbackTest {
     /** Provedor montado das chaves prefixo_* do mapa, como ficavam na config antes da tabela ia_provedor. */
     private IaProvedorRepo.Provedor provedor(String prefixo, String nome, int ordem, boolean ativo, int prazoS, int tentativas) {
         return new IaProvedorRepo.Provedor(ordem + 1, nome, cfg.getOrDefault(prefixo + "_url", ""), cfg.getOrDefault(prefixo + "_chave", ""),
-                java.util.Arrays.stream(cfg.getOrDefault(prefixo + "_modelos", "").split(",")).filter(m -> !m.isBlank()).toList(),
+                Arrays.stream(cfg.getOrDefault(prefixo + "_modelos", "").split(",")).filter(m -> !m.isBlank()).toList(),
                 ordem, ativo, Integer.parseInt(cfg.getOrDefault(prefixo + "_intervalo_ms", "3000")),
                 Integer.parseInt(cfg.getOrDefault(prefixo + "_timeout_s", String.valueOf(prazoS))),
                 Integer.parseInt(cfg.getOrDefault(prefixo + "_tentativas", String.valueOf(tentativas))));
@@ -185,7 +191,7 @@ class IaClientFallbackTest {
 
     @Test
     void promptDoModeloVaiJuntoNoSystem() {
-        com.huber.searchjob.db.IaPromptRepo prompts = mock(com.huber.searchjob.db.IaPromptRepo.class);
+        IaPromptRepo prompts = mock(IaPromptRepo.class);
         when(prompts.de("m1")).thenReturn("Pretensão: um valor só");
         when(prompts.de("glm-4.5-flash")).thenReturn("");
         ia = new IaClient(mock(KvRepo.class), repo, prompts);

@@ -1,7 +1,9 @@
 package com.huber.searchjob.engine;
 
+import java.util.Locale;
 import org.openqa.selenium.By;
 import org.openqa.selenium.WebDriver;
+import org.openqa.selenium.WebDriverException;
 import org.openqa.selenium.WebElement;
 
 /** Apoio à tela de login do Firefox do robô: abre, confere a sessão e descreve a página. O login é feito pelo usuário. */
@@ -21,7 +23,7 @@ public final class TelaDeLogin {
             if (corpo.contains("captcha") || corpo.contains("verify you are human") || corpo.contains("verificação"))
                 b.append(" · a página pede verificação/CAPTCHA");
             return b.toString();
-        } catch (org.openqa.selenium.WebDriverException e) {
+        } catch (WebDriverException e) {
             return "página indisponível após o login";
         }
     }
@@ -40,7 +42,7 @@ public final class TelaDeLogin {
                 if (!atual.startsWith(alvo)) return false;
             }
             return true;
-        } catch (org.openqa.selenium.WebDriverException e) {
+        } catch (WebDriverException e) {
             return null;
         }
     }
@@ -51,13 +53,13 @@ public final class TelaDeLogin {
      */
     public static boolean telaDeLogin(WebDriver d) {
         try {
-            String url = String.valueOf(d.getCurrentUrl()).toLowerCase(java.util.Locale.ROOT);
+            String url = String.valueOf(d.getCurrentUrl()).toLowerCase(Locale.ROOT);
             if (url.matches(".*(linkedin\\.com/(login|uas|oauth|checkpoint)|accounts\\.google\\.com|/signin|/sign-in|/login|/entrar).*"))
                 return true;
             for (WebElement e : d.findElements(By.cssSelector("input[type=password]")))
                 if (e.isDisplayed()) return true;
             return false;
-        } catch (org.openqa.selenium.WebDriverException e) {
+        } catch (WebDriverException e) {
             return false;
         }
     }
@@ -68,7 +70,7 @@ public final class TelaDeLogin {
             d.get(url);
             dormir(3000); // SPAs (Gupy, Catho) desenham o formulário depois do JS
             return true;
-        } catch (org.openqa.selenium.WebDriverException e) {
+        } catch (WebDriverException e) {
             return false;
         }
     }
@@ -81,7 +83,7 @@ public final class TelaDeLogin {
                     + "iframe[src*='recaptcha/api2/bframe'], iframe[title*='challenge' i]")).isEmpty()) return true;
             String t = d.findElement(By.tagName("body")).getText().toLowerCase();
             return t.contains("captcha") || t.contains("verify you are human") || t.contains("não sou um robô");
-        } catch (org.openqa.selenium.WebDriverException e) {
+        } catch (WebDriverException e) {
             return false;
         }
     }

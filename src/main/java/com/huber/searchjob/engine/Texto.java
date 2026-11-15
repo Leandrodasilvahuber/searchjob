@@ -6,8 +6,9 @@ import java.text.Normalizer;
 import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.Set;
-import java.util.stream.Stream;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 public final class Texto {
     private Texto() {}
@@ -92,7 +93,7 @@ public final class Texto {
     public static boolean contemPalavra(String texto, String termo) {
         String t = normalizar(termo);
         if (t.isEmpty()) return false;
-        return java.util.regex.Pattern.compile("(?<![a-z0-9])" + java.util.regex.Pattern.quote(t) + "(?![a-z0-9])")
+        return Pattern.compile("(?<![a-z0-9])" + Pattern.quote(t) + "(?![a-z0-9])")
                 .matcher(normalizar(texto)).find();
     }
 

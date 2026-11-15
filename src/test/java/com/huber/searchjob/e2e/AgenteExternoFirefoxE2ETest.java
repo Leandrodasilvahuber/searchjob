@@ -30,6 +30,7 @@ import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.openqa.selenium.By;
+import org.openqa.selenium.support.ui.Select;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
@@ -134,7 +135,7 @@ class AgenteExternoFirefoxE2ETest extends BaseIT {
             var conta = cadastros.doSite(base + "/vaga").orElseThrow();
             assertEquals("eu@exemplo.com", conta.login());
             assertEquals(titulo[1], conta.senha(), "a senha digitada é a salva em Cadastros");
-            assertEquals("PJ", new org.openqa.selenium.support.ui.Select(d.findElement(By.id("r"))).getFirstSelectedOption().getText());
+            assertEquals("PJ", new Select(d.findElement(By.id("r"))).getFirstSelectedOption().getText());
             assertTrue(d.findElement(By.id("f")).getAttribute("value").endsWith(".pdf"), "CV anexado");
             assertFalse(d.findElement(By.tagName("body")).getText().contains("Recebemos"), "dry-run não envia");
 

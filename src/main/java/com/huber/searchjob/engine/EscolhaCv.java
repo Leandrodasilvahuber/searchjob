@@ -2,10 +2,11 @@ package com.huber.searchjob.engine;
 
 import com.huber.searchjob.db.Cv;
 import com.huber.searchjob.db.CvRepo;
-import java.util.Arrays;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
+import java.util.regex.Pattern;
 import org.springframework.stereotype.Component;
 
 /** Escolhe o CV pela stack da vaga usando as palavras-chave de cada CV. Padrão em empate: o de "nodejs". */
@@ -55,7 +56,7 @@ public class EscolhaCv {
      */
     static boolean casa(String texto, String termo) {
         String fim = termo.length() >= 9 ? "" : "(?:js|boot)?(?![a-z0-9])";
-        return java.util.regex.Pattern.compile("(?<![a-z0-9])" + java.util.regex.Pattern.quote(termo) + fim)
+        return Pattern.compile("(?<![a-z0-9])" + Pattern.quote(termo) + fim)
                 .matcher(texto).find();
     }
 

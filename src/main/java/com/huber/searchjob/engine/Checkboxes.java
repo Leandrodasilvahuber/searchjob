@@ -1,17 +1,20 @@
 package com.huber.searchjob.engine;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.huber.searchjob.db.Cv;
 import com.huber.searchjob.engine.PortalDriver.Desfecho;
 import com.huber.searchjob.engine.PortalDriver.Status;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.TreeSet;
 import java.util.function.BooleanSupplier;
 import org.openqa.selenium.By;
 import org.openqa.selenium.JavascriptExecutor;
 import org.openqa.selenium.WebDriver;
+import org.openqa.selenium.WebDriverException;
 import org.openqa.selenium.WebElement;
 
 /**
@@ -78,7 +81,7 @@ final class Checkboxes {
             if (g.pergunta.isBlank())
                 return new Desfecho(Status.PRECISA_USUARIO, "pergunta de caixas de seleção ilegível (opções: " + g.opcoes + ")");
             List<String> ordenadas = new ArrayList<>(g.opcoes);
-            java.util.Collections.sort(ordenadas);
+            Collections.sort(ordenadas);
             if (Texto.perguntaEmIngles(g.pergunta)) return new Desfecho(Status.PULADA, "vaga em inglês: " + g.pergunta);
             String chave = MARCADOR + g.pergunta + " [opções: " + String.join(" | ", ordenadas) + "]";
             var res = situacoes.resolver(portal, chave, contexto, cv, false, continuar);
@@ -105,7 +108,7 @@ final class Checkboxes {
                 for (Object t : l)
                     if (Texto.perguntaEmIngles(String.valueOf(t))) return new Desfecho(Status.PULADA, "vaga em inglês: " + t);
             ((JavascriptExecutor) d).executeScript(MARCAR_AVULSAS, true);
-        } catch (org.openqa.selenium.WebDriverException e) {
+        } catch (WebDriverException e) {
             // página mudou: o laço principal reavalia
         }
         return Selects.preencher(d, situacoes, portal, contexto, cv, continuar);
@@ -145,7 +148,7 @@ final class Checkboxes {
                 n.path("opcoes").forEach(x -> ops.add(x.asText()));
                 out.add(new Grupo(n.path("name").asText(), n.path("pergunta").asText(), ops));
             }
-        } catch (com.fasterxml.jackson.core.JsonProcessingException | org.openqa.selenium.WebDriverException e) {
+        } catch (JsonProcessingException | WebDriverException e) {
             // página sem caixas legíveis: segue o fluxo normal
         }
         return out;

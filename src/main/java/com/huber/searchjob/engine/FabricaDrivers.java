@@ -35,6 +35,14 @@ public class FabricaDrivers {
         return d;
     }
 
+    /**
+     * Portais em que login e CAPTCHA são feitos num navegador comum, sem automação (o do robô fecha e reabre depois):
+     * o "não sou um robô" do Cloudflare no Indeed não passa no navegador do Selenium.
+     */
+    public static boolean loginForaDoRobo(String portal) {
+        return "indeed".equals(portal.trim().toLowerCase());
+    }
+
     /** Vazio se o portal não é suportado. */
     public Optional<PortalDriver> criar(String portal, NavegadorFirefox navegador) {
         return Optional.ofNullable(switch (portal.trim().toLowerCase()) {

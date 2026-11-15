@@ -6,6 +6,7 @@ import com.huber.searchjob.db.KvRepo;
 import com.huber.searchjob.db.SituacaoRepo;
 import com.huber.searchjob.engine.Texto;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -104,7 +105,6 @@ public class MdImporter {
         padrao(KvRepo.CONFIG, "dry_run", "true");
         padrao(KvRepo.CONFIG, "max_vagas", "30");
         padrao(KvRepo.CONFIG, "nao_interagir", "false");
-        padrao(KvRepo.CONFIG, "relatorio_desktop", "false");
         padrao(KvRepo.CONFIG, "navegador_oculto", "false");
     }
 
@@ -141,7 +141,7 @@ public class MdImporter {
         try {
             Process p = new ProcessBuilder("pdftotext", "-enc", "UTF-8", "-layout", pdf.toString(), "-")
                     .redirectErrorStream(true).start();
-            String out = new String(p.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+            String out = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
             p.waitFor(30, TimeUnit.SECONDS);
             return out;
         } catch (Exception e) {

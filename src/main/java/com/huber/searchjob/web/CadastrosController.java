@@ -10,12 +10,14 @@ import com.huber.searchjob.engine.Texto;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseBody;
 
 /** Telas de edição: configuração, dados fixos, situações, pendências, CVs e histórico. */
 @Controller
@@ -128,12 +130,12 @@ public class CadastrosController {
     }
 
     @PostMapping(value = "/pendencias/{id}/gerar", produces = "text/plain;charset=UTF-8")
-    @org.springframework.web.bind.annotation.ResponseBody
-    public org.springframework.http.ResponseEntity<String> gerar(@PathVariable long id) {
+    @ResponseBody
+    public ResponseEntity<String> gerar(@PathVariable long id) {
         try {
-            return org.springframework.http.ResponseEntity.ok(situacaoService.sugerirResposta(id));
+            return ResponseEntity.ok(situacaoService.sugerirResposta(id));
         } catch (RuntimeException e) {
-            return org.springframework.http.ResponseEntity.status(502).body("A IA não respondeu: " + e.getMessage());
+            return ResponseEntity.status(502).body("A IA não respondeu: " + e.getMessage());
         }
     }
 

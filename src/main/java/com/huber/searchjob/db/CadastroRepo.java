@@ -1,8 +1,12 @@
 package com.huber.searchjob.db;
 
+import java.net.URI;
 import java.security.SecureRandom;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
@@ -54,8 +58,8 @@ public class CadastroRepo {
     /** Domínio da conta: o host sem "www." (contas de um ATS como gupy/greenhouse valem para o host inteiro). */
     public static String dominio(String url) {
         try {
-            String host = java.net.URI.create(url.trim()).getHost();
-            return host == null ? "" : host.toLowerCase(java.util.Locale.ROOT).replaceFirst("^www\\.", "");
+            String host = URI.create(url.trim()).getHost();
+            return host == null ? "" : host.toLowerCase(Locale.ROOT).replaceFirst("^www\\.", "");
         } catch (IllegalArgumentException e) {
             return "";
         }
@@ -80,10 +84,10 @@ public class CadastroRepo {
         if (dominio.endsWith("myworkdayjobs.com")) return dominio;
         String[] p = dominio.split("\\.");
         int n = p.length >= 3 && p[p.length - 1].length() == 2 && SEGUNDO_NIVEL.contains(p[p.length - 2]) ? 3 : 2;
-        return p.length <= n ? dominio : String.join(".", java.util.Arrays.copyOfRange(p, p.length - n, p.length));
+        return p.length <= n ? dominio : String.join(".", Arrays.copyOfRange(p, p.length - n, p.length));
     }
 
-    private static final java.util.Set<String> SEGUNDO_NIVEL = java.util.Set.of("com", "net", "org", "gov", "edu", "co");
+    private static final Set<String> SEGUNDO_NIVEL = Set.of("com", "net", "org", "gov", "edu", "co");
 
     /** Conta do site do link: a do mesmo host primeiro, senão a mais recente da mesma plataforma; vazio se não há. */
     public Optional<Conta> doSite(String link) {

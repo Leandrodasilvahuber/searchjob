@@ -11,6 +11,7 @@ import java.time.LocalDate;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
 
 /** FiltroVaga sem Spring nem banco: o KvRepo é simulado. */
 class FiltroVagaUnitTest {
@@ -20,7 +21,7 @@ class FiltroVagaUnitTest {
     @BeforeEach
     void prepara() {
         KvRepo kv = mock(KvRepo.class);
-        when(kv.inteiro(anyString(), anyString(), org.mockito.ArgumentMatchers.anyInt())).thenReturn(14);
+        when(kv.inteiro(anyString(), anyString(), ArgumentMatchers.anyInt())).thenReturn(14);
         filtro = new FiltroVaga(kv);
     }
 
@@ -42,5 +43,32 @@ class FiltroVagaUnitTest {
         assertEquals(Optional.of("vaga em inglês"), filtro.motivoIdioma(vaga("Fullstack Engineer", en, HOJE)));
         String pt = "Buscamos uma pessoa desenvolvedora para a nossa equipe, com experiência em React e Node para atuar na vaga.";
         assertTrue(filtro.motivoIdioma(vaga("Desenvolvedor Fullstack", pt, HOJE)).isEmpty());
+    }
+
+    private static Vaga local(String local, String modalidade) {
+        return new Vaga("Gupy", "1", "Acme", "Dev Full Stack", "https://x", local, modalidade, HOJE, "");
+    }
+
+    @Test
+    void localPresencialSoNaBahiaEHibridoNaBahiaOuMg() {
+        assertTrue(filtro.motivoLocal(local("Porto Alegre Rio Grande do Sul Brasil", "on-site")).isPresent());
+        assertTrue(filtro.motivoLocal(local("Belo Horizonte, MG", "presencial")).isPresent());
+        assertTrue(filtro.motivoLocal(local("Salvador Bahia Brasil", "on-site")).isEmpty());
+        assertTrue(filtro.motivoLocal(local("Belo Horizonte, Minas Gerais, Brasil (Híbrido)", "")).isEmpty());
+        assertTrue(filtro.motivoLocal(local("Florianópolis - SC", "hybrid")).isPresent());
+        assertTrue(filtro.motivoLocal(local("Campo Grande, Mato Grosso do Sul", "hybrid")).isPresent());
+        assertTrue(filtro.motivoLocal(local("São Paulo, SP", "remote")).isEmpty());
+        // sem estado ou sem modalidade: quem decide é a IA
+        assertTrue(filtro.motivoLocal(local("Brasil", "on-site")).isEmpty());
+        assertTrue(filtro.motivoLocal(local("Curitiba, PR", "")).isEmpty());
+    }
+
+    @Test
+    void estadoPeloNomeMaisLongoOuSigla() {
+        assertEquals("ms", Localidade.estado(" campo grande mato grosso do sul "));
+        assertEquals("mt", Localidade.estado(" cuiaba mato grosso "));
+        assertEquals("rs", Localidade.estado(" porto alegre rio grande do sul brasil "));
+        assertEquals("ba", Localidade.estado(" salvador ba "));
+        assertEquals(null, Localidade.estado(" brasil "));
     }
 }

@@ -28,12 +28,6 @@ public class CandidaturaRepo {
                 .param(portal).param(portal).param(status).param(status).query(MAP).list();
     }
 
-    /** Já existe registro final (enviada/pulada) para essa URL? Evita candidatura duplicada. */
-    public boolean jaProcessada(String url) {
-        return jdbc.sql("SELECT COUNT(*) FROM candidatura WHERE url = ? AND status IN ('enviada','pulada')")
-                .param(url).query(Integer.class).single() > 0;
-    }
-
     /**
      * URLs de vagas já tratadas (enviada/pulada). Em dry-run entram também as vagas já ensaiadas, para não
      * repetir o preenchimento (e as chamadas à IA) a cada ensaio.

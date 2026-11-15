@@ -1,6 +1,7 @@
 package com.huber.searchjob.engine;
 
 import java.io.ByteArrayInputStream;
+import java.io.OutputStream;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.file.Files;
@@ -92,7 +93,7 @@ public class Aviso {
         fila.execute(() -> {
             try {
                 Process p = new ProcessBuilder("paplay", "--volume=" + volume, arquivo).redirectErrorStream(true).start();
-                p.getInputStream().transferTo(java.io.OutputStream.nullOutputStream());
+                p.getInputStream().transferTo(OutputStream.nullOutputStream());
                 if (!p.waitFor(15, TimeUnit.SECONDS)) p.destroyForcibly();
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();

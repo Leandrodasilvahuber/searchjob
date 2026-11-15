@@ -3,6 +3,7 @@ package com.huber.searchjob.engine;
 import com.huber.searchjob.db.Cv;
 import java.util.List;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 
 public interface PortalDriver {
     String nome();
@@ -46,7 +47,7 @@ public interface PortalDriver {
     }
 
     /** Recebe o log da sessão, para o driver contar o que está fazendo (ex.: os passos no site da empresa). */
-    default void observar(java.util.function.Consumer<String> log) {}
+    default void observar(Consumer<String> log) {}
 
     /** Libera recursos (navegador). */
     default void fechar() {}

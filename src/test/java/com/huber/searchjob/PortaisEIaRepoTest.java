@@ -4,10 +4,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.huber.searchjob.db.IaPromptRepo;
 import com.huber.searchjob.db.IaProvedorRepo;
 import com.huber.searchjob.db.KvRepo;
 import com.huber.searchjob.db.PortalRepo;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -19,12 +21,12 @@ class PortaisEIaRepoTest extends BaseIT {
     @Autowired IaProvedorRepo provedores;
     @Autowired KvRepo kv;
     @Autowired JdbcClient jdbc;
-    @Autowired com.huber.searchjob.db.IaPromptRepo prompts;
+    @Autowired IaPromptRepo prompts;
 
     @Test
     void promptDoModeloSemeadoUmaVezENaoSobrescreveOEditado() {
         prompts.semear(List.of("teste/m1", "teste/m2"));
-        assertEquals(com.huber.searchjob.db.IaPromptRepo.PADRAO, prompts.de("teste/m1"));
+        assertEquals(IaPromptRepo.PADRAO, prompts.de("teste/m1"));
         prompts.salvar("teste/m1", "  só números  ");
         prompts.salvar("teste/m2", "");
         prompts.semear(List.of("teste/m1", "teste/m2"));
@@ -36,13 +38,13 @@ class PortaisEIaRepoTest extends BaseIT {
     @Test
     void linkedinComecaForaDaBuscaEOsPortaisLigamEDesligam() {
         kv.remover(KvRepo.CONFIG, PortalRepo.FORA_DA_BUSCA);
-        assertEquals(java.util.Set.of("linkedin"), portais.foraDaBusca(), "sem nada salvo o LinkedIn fica de fora");
+        assertEquals(Set.of("linkedin"), portais.foraDaBusca(), "sem nada salvo o LinkedIn fica de fora");
         assertTrue(portais.buscar("Sólides", false), "nome de exibição vira a chave sem acento");
-        assertEquals(java.util.Set.of("linkedin", "solides"), portais.foraDaBusca());
+        assertEquals(Set.of("linkedin", "solides"), portais.foraDaBusca());
         assertTrue(portais.buscar("linkedin", true));
-        assertEquals(java.util.Set.of("solides"), portais.foraDaBusca());
+        assertEquals(Set.of("solides"), portais.foraDaBusca());
         assertFalse(portais.buscar("inexistente", false), "portal não cadastrado é ignorado");
-        assertEquals(java.util.Set.of("solides"), portais.foraDaBusca());
+        assertEquals(Set.of("solides"), portais.foraDaBusca());
         assertTrue(portais.algumNaBusca());
         portais.todos().forEach(p -> portais.buscar(p.chave(), false));
         assertFalse(portais.algumNaBusca(), "tudo desmarcado: a busca não inicia");

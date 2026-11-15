@@ -5,15 +5,20 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.huber.searchjob.db.Cv;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.text.Normalizer;
 import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.BooleanSupplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.openqa.selenium.By;
 import org.openqa.selenium.JavascriptExecutor;
 import org.openqa.selenium.WebDriver;
+import org.openqa.selenium.WebDriverException;
 import org.openqa.selenium.WebElement;
 
 /**
@@ -58,7 +63,7 @@ public class SolidesDriver extends PortalWebDriver {
     public SolidesDriver(NavegadorFirefox navegador, SituacaoService situacoes, String base, int recenciaDias) {
         super(navegador, situacoes);
         this.recenciaDias = recenciaDias;
-        this.base = java.util.Arrays.stream(base.split("\\|")).map(String::trim).filter(x -> !x.isEmpty()).toList();
+        this.base = Arrays.stream(base.split("\\|")).map(String::trim).filter(x -> !x.isEmpty()).toList();
     }
 
     @Override
@@ -102,7 +107,7 @@ public class SolidesDriver extends PortalWebDriver {
                     + ".find(function(e){return e.innerText.trim()==='Salvar currículo';});if(b)b.click();");
             pausa(3000);
             return removidas;
-        } catch (org.openqa.selenium.WebDriverException e) {
+        } catch (WebDriverException e) {
             return List.of(); // limpeza é melhor esforço: a candidatura segue
         }
     }
@@ -142,7 +147,7 @@ public class SolidesDriver extends PortalWebDriver {
 
     /** Igual ao portal: sem acento, espaços viram hífen e o resto vai codificado (".net" e "node.js" ficam como estão). */
     static String slug(String termo) {
-        String s = java.text.Normalizer.normalize(termo, java.text.Normalizer.Form.NFD).replaceAll("\\p{M}+", "")
+        String s = Normalizer.normalize(termo, Normalizer.Form.NFD).replaceAll("\\p{M}+", "")
                 .trim().replaceAll("\\s+", "-").replaceAll("-+", "-");
         return URLEncoder.encode(s, StandardCharsets.UTF_8).replace("+", "%20");
     }
@@ -173,7 +178,7 @@ public class SolidesDriver extends PortalWebDriver {
             LocalDate pub = null;
             try {
                 pub = LocalDate.parse(v.path("createdAt").asText(""));
-            } catch (java.time.format.DateTimeParseException ignored) {
+            } catch (DateTimeParseException ignored) {
                 // sem data: passa no filtro de recência
             }
             StringBuilder desc = new StringBuilder(Html.texto(texto(payload, v.path("description").asText(""))));
@@ -252,7 +257,7 @@ public class SolidesDriver extends PortalWebDriver {
                 return Optional.of(new Desfecho(Status.PULADA, "vaga afirmativa (pede declarar requisitos afirmativos)"));
             if (!primeira || espera >= 4) return Optional.empty();
             pausa(1000);
-            corpo = Texto.normalizar(d.findElement(org.openqa.selenium.By.tagName("body")).getText());
+            corpo = Texto.normalizar(d.findElement(By.tagName("body")).getText());
         }
     }
 

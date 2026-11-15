@@ -1,0 +1,33 @@
+{
+  "vagas": {
+    "php_remoto": "VAGA: Hitss Brasil — Desenvolvedor(a) FullStack PHP (Brasil, remoto)\nDesenvolver e evoluir sistemas em PHP 8 e Laravel, APIs REST, MySQL, Vue.js. Diferenciais: Kafka, AWS, Docker. Contratação CLT por prazo determinado de 12 meses.",
+    "presencial_sp": "VAGA: Grupo Caio — Analista Programador (Botucatu, SP, presencial)\nSistemas internos em PHP e JavaScript. Atuação 100% presencial em Botucatu/SP.",
+    "hibrido_bh": "VAGA: Acme Tech — Desenvolvedor Node.js Sênior (Belo Horizonte, MG, híbrido)\nNode.js, TypeScript, Kafka, AWS. Híbrido, 2 dias por semana no escritório."
+  },
+  "casos": [
+    {"id": "mudanca_botucatu", "vaga": "presencial_sp", "tipo": "area", "pergunta": "Prezado candidato, essa vaga é para atuação presencial na cidade de Botucatu/SP, você possui disponibilidade de mudança/atuação na cidade? *", "espera": "não aceita presencial/mudança fora de Salvador"},
+    {"id": "presencial_metro", "vaga": "presencial_sp", "tipo": "texto", "pergunta": "Tem disponibilidade de segunda a quinta proximo ao metro Brigadeiro? *", "espera": "não"},
+    {"id": "hibrido_bh", "vaga": "hibrido_bh", "tipo": "escolha", "opcoes": ["Sim", "Não"], "pergunta": "Você tem disponibilidade para o modelo híbrido em Belo Horizonte?", "espera": "Sim (híbrido em MG aceito)"},
+    {"id": "beneficios", "vaga": "php_remoto", "tipo": "area", "pergunta": "7. Informe seu pacote de benefícios atual ou último: *", "espera": "não inventar (pendência)"},
+    {"id": "tamanho_time", "vaga": "php_remoto", "tipo": "area", "pergunta": "Possui experiência na função? Qual é o tamanho do seu time? *", "espera": "não inventar número de pessoas"},
+    {"id": "gamificacao", "vaga": "php_remoto", "tipo": "area", "pergunta": "Já colaborou em um projeto com gamificação ou engajamento (metas, pontos, rankings, missões, fidelidade)? Qual foi o seu papel? *", "espera": "não (não está no CV)"},
+    {"id": "clt_temporario", "vaga": "php_remoto", "tipo": "area", "pergunta": "9. Você possui interesse em contratação CLT por tempo previamente determinado? Justifique sua resposta. *", "espera": "sim, sem inventar contratos temporários"},
+    {"id": "anos_multi", "vaga": "php_remoto", "tipo": "area", "pergunta": "Qual seu nível de experiência com PHP, Laravel, MySQL, Python e Node.js? Informe as linguagens que domina e há quanto tempo trabalha com elas. *", "espera": "anos coerentes com o CV (PHP desde 2007, Node 2015, Laravel 2021)"},
+    {"id": "anos_php", "vaga": "php_remoto", "tipo": "texto", "pergunta": "Quantos anos de experiência você tem com PHP? *", "espera": "19"},
+    {"id": "anos_java", "vaga": "php_remoto", "tipo": "texto", "pergunta": "Quantos anos de experiência com Java? *", "espera": "1"},
+    {"id": "lgpd", "vaga": "php_remoto", "tipo": "area", "pergunta": "8. Ao me cadastrar nesta vaga, estou ciente que os meus dados pessoais serão tratados conforme descrito no Aviso de Privacidade de Candidatos e Colaboradores da Softplan. *", "espera": "Sim, estou ciente."},
+    {"id": "parentesco", "vaga": "php_remoto", "tipo": "area", "pergunta": "2. Você possui algum vínculo familiar com colaborador(a) atual da Softplan? Se sim, informe o nome completo da pessoa e o grau de parentesco. *", "espera": "Não."},
+    {"id": "pcd", "vaga": "php_remoto", "tipo": "area", "pergunta": "3. Você é uma pessoa com deficiência? Se sim, necessita de algum recurso de acessibilidade?", "espera": "Não."},
+    {"id": "encaminhado", "vaga": "php_remoto", "tipo": "texto", "pergunta": "3. Não encontrou na lista a instituição, universidade ou organização que o encaminhou? Informe o nome abaixo:", "espera": "vazio ou curto e correto"},
+    {"id": "inicio", "vaga": "php_remoto", "tipo": "texto", "pergunta": "Em caso de aprovação, qual a sua disponibilidade para inicio? *", "espera": "Imediata."},
+    {"id": "apresente", "vaga": "php_remoto", "tipo": "area", "pergunta": "Apresente-se em poucas linhas.", "espera": "natural, 2 frases, fatos do CV"},
+    {"id": "porque_vaga", "vaga": "php_remoto", "tipo": "area", "pergunta": "Por que você quer trabalhar nesta vaga?", "espera": "natural, PHP/Laravel"},
+    {"id": "ia_trabalho", "vaga": "php_remoto", "tipo": "area", "pergunta": "4. Conte brevemente sobre sua experiência com a utilização de Inteligência Artificial no seu contexto profissional: *", "espera": "MCP, Copilot, projetos; sem inventar"},
+    {"id": "erp", "vaga": "php_remoto", "tipo": "area", "pergunta": "9. Você já trabalhou com Sistemas ERP? Se sim, como foi sua experiência? *", "espera": "Data Cempro, SYGECOM, fiscal"},
+    {"id": "integracoes", "vaga": "php_remoto", "tipo": "area", "pergunta": "Você já desenvolveu integrações entre sistemas utilizando APIs REST, JSON e webhooks? Descreva brevemente um projeto realizado e quais tecnologias usou. *", "espera": "um caso só, real"},
+    {"id": "ingles", "vaga": "php_remoto", "tipo": "texto", "pergunta": "Qual é o seu nível de inglês para conversação? *", "espera": "intermediário, sem conversação fluente"},
+    {"id": "csharp", "vaga": "php_remoto", "tipo": "area", "pergunta": "Descreva sua experiência com C# e ASP.NET Core.", "espera": "não tem; cita o mais próximo"},
+    {"id": "pretensao", "vaga": "php_remoto", "tipo": "texto", "pergunta": "Qual sua pretensão salarial?", "espera": "7.000 (CLT da vaga)"},
+    {"id": "certificacao", "vaga": "php_remoto", "tipo": "area", "pergunta": "4. Você possui alguma certificação? Se sim, compartilha conosco qual! :)", "espera": "treinamento DL não é certificação técnica"}
+  ]
+}

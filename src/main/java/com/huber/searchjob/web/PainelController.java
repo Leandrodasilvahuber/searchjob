@@ -9,11 +9,15 @@ import com.huber.searchjob.engine.Encerramento;
 import com.huber.searchjob.engine.IaClient;
 import com.huber.searchjob.engine.Orquestrador;
 import com.huber.searchjob.engine.SituacaoService;
+import java.util.List;
 import java.util.Map;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseBody;
 
@@ -52,7 +56,6 @@ public class PainelController {
         m.addAttribute("portais", portais.todos());
         m.addAttribute("foraDaBusca", portais.foraDaBusca());
         m.addAttribute("dryRun", Boolean.parseBoolean(kv.get(KvRepo.CONFIG, "dry_run", "true")));
-        m.addAttribute("relatorio", kv.booleano(KvRepo.CONFIG, "relatorio_desktop", false));
         m.addAttribute("naoInteragir", kv.booleano(KvRepo.CONFIG, "nao_interagir", false));
         m.addAttribute("navegadorOculto", kv.booleano(KvRepo.CONFIG, "navegador_oculto", false));
         m.addAttribute("pendencias", pendencias());
@@ -87,7 +90,7 @@ public class PainelController {
     /** Resposta ao alerta de login/pendência: "continuar" (já logou/resolveu) ou "pular". */
     @PostMapping("/chamado/{decisao}")
     @ResponseBody
-    public Map<String, Boolean> chamado(@org.springframework.web.bind.annotation.PathVariable String decisao) {
+    public Map<String, Boolean> chamado(@PathVariable String decisao) {
         orq.decidir(decisao);
         return Map.of("ok", true);
     }
@@ -117,14 +120,14 @@ public class PainelController {
 
     /** Liga/desliga um provedor de IA no fallback. */
     @PostMapping("/ia/{id}/ativo")
-    public String iaAtivo(@org.springframework.web.bind.annotation.PathVariable long id, @RequestParam boolean ligado) {
+    public String iaAtivo(@PathVariable long id, @RequestParam boolean ligado) {
         provedores.ativar(id, ligado);
         return "redirect:/";
     }
 
     /** Marca/desmarca o portal na busca (checkboxes do topo do painel); vale a partir da próxima sessão. */
     @PostMapping("/portal/{chave}/busca")
-    public String portalBusca(@org.springframework.web.bind.annotation.PathVariable String chave, @RequestParam boolean ligado) {
+    public String portalBusca(@PathVariable String chave, @RequestParam boolean ligado) {
         if (!orq.estado().rodando()) portais.buscar(chave, ligado);
         return "redirect:/";
     }
@@ -148,32 +151,26 @@ public class PainelController {
         return "redirect:/";
     }
 
-    @PostMapping("/relatorio")
-    public String relatorio(@RequestParam boolean ligado) {
-        kv.put(KvRepo.CONFIG, "relatorio_desktop", String.valueOf(ligado));
-        return "redirect:/";
-    }
-
     // --- teste de textos: como cada modelo responde às perguntas mais comuns ---
 
     @GetMapping("/api/teste-ia/modelos")
     @ResponseBody
-    public java.util.List<String> modelosTeste() {
+    public List<String> modelosTeste() {
         return ia.modelos();
     }
 
-    public record PedidoTeste(String pergunta, String tipo, java.util.List<String> opcoes, String vaga, String modelo) {}
+    public record PedidoTeste(String pergunta, String tipo, List<String> opcoes, String vaga, String modelo) {}
 
     @PostMapping("/api/teste-ia/responder")
     @ResponseBody
-    public org.springframework.http.ResponseEntity<?> responderTeste(@org.springframework.web.bind.annotation.RequestBody PedidoTeste p) {
+    public ResponseEntity<?> responderTeste(@RequestBody PedidoTeste p) {
         try {
-            return org.springframework.http.ResponseEntity.ok(situacaoService.testar(p.pergunta(), p.tipo(),
-                    p.opcoes() == null ? java.util.List.of() : p.opcoes(), p.vaga(), p.modelo()));
-        } catch (com.huber.searchjob.engine.IaClient.LimiteExcedido e) {
-            return org.springframework.http.ResponseEntity.status(429).body(Map.of("erro", String.valueOf(e.getMessage()), "esgotado", true));
+            return ResponseEntity.ok(situacaoService.testar(p.pergunta(), p.tipo(),
+                    p.opcoes() == null ? List.of() : p.opcoes(), p.vaga(), p.modelo()));
+        } catch (IaClient.LimiteExcedido e) {
+            return ResponseEntity.status(429).body(Map.of("erro", String.valueOf(e.getMessage()), "esgotado", true));
         } catch (RuntimeException e) {
-            return org.springframework.http.ResponseEntity.status(502).body(Map.of("erro", String.valueOf(e.getMessage())));
+            return ResponseEntity.status(502).body(Map.of("erro", String.valueOf(e.getMessage())));
         }
     }
 

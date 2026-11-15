@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.LocalDate;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -82,7 +83,7 @@ class ParsersPortaisTest {
 
     @Test
     void gupyConverteJsonSemValoresNull() throws Exception {
-        var json = new com.fasterxml.jackson.databind.ObjectMapper().readTree("""
+        var json = new ObjectMapper().readTree("""
                 {"id":123,"name":"Dev","careerPageName":"Acme","jobUrl":"https://acme.gupy.io/job/x",
                  "publishedDate":"2026-10-10T12:00:00.000Z","city":"Florianópolis","state":"SC","country":null,
                  "workplaceType":"remote","description":"d"}""");

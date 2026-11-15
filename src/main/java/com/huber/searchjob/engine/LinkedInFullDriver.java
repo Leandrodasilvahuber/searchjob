@@ -1,8 +1,14 @@
 package com.huber.searchjob.engine;
 
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 import java.util.Optional;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.openqa.selenium.JavascriptExecutor;
 import org.openqa.selenium.WebDriver;
+import org.openqa.selenium.WebDriverException;
 import org.openqa.selenium.WebElement;
 
 /**
@@ -30,7 +36,7 @@ public class LinkedInFullDriver extends LinkedInDriver {
         if (!d.getCurrentUrl().contains("linkedin.com/jobs/view")) return Optional.empty();
         WebElement botao = botaoCandidatar(d);
         if (botao == null) return Optional.empty();
-        java.util.Set<String> abas = d.getWindowHandles();
+        Set<String> abas = d.getWindowHandles();
         String url = d.getCurrentUrl();
         ((JavascriptExecutor) d).executeScript("arguments[0].scrollIntoView({block:'center'})", botao);
         botao.click();
@@ -50,7 +56,7 @@ public class LinkedInFullDriver extends LinkedInDriver {
             // "Compartilhar seu perfil com a empresa?" / "Lembrete de segurança": confirma
             try {
                 confirmarModal(d, cliquesModal++);
-            } catch (org.openqa.selenium.WebDriverException e) {
+            } catch (WebDriverException e) {
                 // modal recriado: tenta na próxima volta
             }
         }
@@ -73,16 +79,16 @@ public class LinkedInFullDriver extends LinkedInDriver {
         }
         try {
             continuar.click();
-        } catch (org.openqa.selenium.WebDriverException e) {
+        } catch (WebDriverException e) {
             ((JavascriptExecutor) d).executeScript("arguments[0].click()", continuar);
         }
     }
 
     /** Link de redirecionamento do LinkedIn (…/redir/redirect?url=…): o destino real vem no parâmetro url. */
     static String destinoRedirect(String href) {
-        java.util.regex.Matcher m = java.util.regex.Pattern.compile("[?&]url=([^&]+)").matcher(href);
+        Matcher m = Pattern.compile("[?&]url=([^&]+)").matcher(href);
         if (!href.contains("linkedin.com") || !m.find()) return href;
-        return java.net.URLDecoder.decode(m.group(1), java.nio.charset.StandardCharsets.UTF_8);
+        return URLDecoder.decode(m.group(1), StandardCharsets.UTF_8);
     }
 
     /** Onde está o "Continuar" do modal (tag, papel, shadow DOM, iframe): para entender quando o clique não acontece. */
@@ -98,7 +104,7 @@ public class LinkedInFullDriver extends LinkedInDriver {
                     ver(document,'doc');
                     out.push('iframes='+document.querySelectorAll('iframe').length);
                     return out.slice(0,10).join(' | ');"""));
-        } catch (org.openqa.selenium.WebDriverException e) {
+        } catch (WebDriverException e) {
             return "indisponível";
         }
     }
@@ -144,7 +150,7 @@ public class LinkedInFullDriver extends LinkedInDriver {
     private static WebElement botaoCandidatar(WebDriver d) {
         try {
             return ((JavascriptExecutor) d).executeScript(ACHAR_CANDIDATAR) instanceof WebElement b ? b : null;
-        } catch (org.openqa.selenium.WebDriverException e) {
+        } catch (WebDriverException e) {
             return null;
         }
     }

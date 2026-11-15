@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.huber.searchjob.engine.GupyDriver;
 import com.huber.searchjob.engine.Vaga;
+import java.io.IOException;
 import java.util.List;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
@@ -15,7 +16,7 @@ class GupyDriverTest {
         List<Vaga> vagas;
         try {
             vagas = new GupyDriver(null, null).buscar("laravel", 20);
-        } catch (java.io.IOException e) {
+        } catch (IOException e) {
             Assumptions.abort("sem rede: " + e.getMessage());
             return;
         }

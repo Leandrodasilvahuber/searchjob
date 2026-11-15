@@ -93,11 +93,6 @@
         <span><b>Navegador oculto</b><small>Firefox minimizado; aparece quando precisar de você</small></span></label>
       <input type="hidden" name="ligado" id="no" th:value="${navegadorOculto}">
     </form>
-    <form th:action="@{/relatorio}" method="post">
-      <label class="chave"><input type="checkbox" class="sw" th:checked="${relatorio}" onchange="document.getElementById('rl').value=this.checked; this.form.submit()">
-        <span><b>Relatório na Área de Trabalho</b><small>estatísticas e textos da IA</small></span></label>
-      <input type="hidden" name="ligado" id="rl" th:value="${relatorio}">
-    </form>
   </div>
   </div>
   <div id="sem-ia" class="modal" hidden>
