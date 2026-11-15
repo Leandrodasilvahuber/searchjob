@@ -120,65 +120,52 @@ public class SituacaoService {
 
     private Resultado resolverPergunta(String portal, String pergunta, String contextoVaga, Cv cv, boolean areaDeTexto,
                                        BooleanSupplier continuar) {
-        if (!sensivel(pergunta) && !fatual(pergunta) && discursiva(pergunta, areaDeTexto) && ia.configurado()) {
+        if (!sensivel(pergunta) && !fatual(pergunta) && discursiva(pergunta, areaDeTexto)) {
             Resultado r = gerarPersonalizado(portal, pergunta, contextoVaga, cv);
             if (r != null) return r;
         }
         if (sensivel(pergunta)) return new Resultado(Tipo.SENSIVEL, null, 0); // a vaga é pulada: dado sensível não vira resposta salva
 
-        // a instrução de "texto personalizado" não é resposta: nunca vai para o campo
-        // pretensão sem regime na pergunta: o valor (CLT ou PJ) depende da vaga, então a resposta de outra vaga não serve
-        Optional<Situacao> achada = salarioSemRegime(pergunta) ? Optional.empty()
-                : buscar(portal, pergunta).filter(x -> !"personalizada".equals(x.tipo()));
-        if (achada.isPresent()) {
-            Situacao s = achada.get();
-            repo.incrementarUso(s.id());
-            return new Resultado(Tipo.APLICADA, s.promptOuResposta(), s.id());
-        }
-
+        // toda pergunta objetiva vai para a IA a cada vaga; as respostas salvas entram no pedido só como referência.
+        // Falha da IA sobe: o Orquestrador para a busca e avisa (não há caminho sem IA)
         String hash = Texto.hash(pergunta);
-        long id;
-        // já existe pendência aberta para esta pergunta (outra tentativa ou rodada): reusa em vez de duplicar
-        Optional<Situacao> aberta = repo.pendentePorHash(hash);
-        if (aberta.isPresent()) {
-            // resposta que a IA já achou nos dados: vale agora; a revisão em Pendências fica para depois, sem travar a vaga
-            if (SituacaoRepo.PENDENTE_CONFIRMACAO.equals(aberta.get().status()) && !nulo(aberta.get().promptOuResposta())) {
-                repo.incrementarUso(aberta.get().id());
-                return new Resultado(Tipo.APLICADA, aberta.get().promptOuResposta(), aberta.get().id());
-            }
-            if (naoInteragir()) return new Resultado(Tipo.SEM_RESPOSTA, null, aberta.get().id());
-            return aguardar(portal, pergunta, aberta.get().id(),
-                    SituacaoRepo.PENDENTE_CONFIRMACAO.equals(aberta.get().status()) ? Tipo.CONFIRMADA_PELO_USUARIO : Tipo.RESPONDIDA_PELO_USUARIO,
-                    continuar);
+        Optional<Situacao> salva = repo.ativaPorHash(hash).filter(s -> "pergunta".equals(s.tipo()));
+        JsonNode r = ia.conversarJson(SYSTEM, montarPedido(pergunta, contextoVaga, limite));
+        if (r != null && r.path("resolvido").asBoolean(false) && !nulo(r.path("resposta").asText(""))) {
+            String resposta = completarMultipla(pergunta, r.path("resposta").asText());
+            return new Resultado(Tipo.APLICADA, resposta, gravarDaIa(portal, pergunta, hash, resposta, contextoVaga, salva));
         }
-        if (ia.configurado()) {
-            JsonNode r;
-            try {
-                r = ia.conversarJson(SYSTEM, montarPedido(pergunta, contextoVaga, limite));
-            } catch (IaClient.IaIndisponivel e) {
-                throw e; // todas as IAs falharam: a vaga é pulada (Orquestrador)
-            } catch (RuntimeException e) {
-                r = null;
-            }
-            if (r != null && r.path("resolvido").asBoolean(false) && !nulo(r.path("resposta").asText(""))) {
-                // o que a IA achou nos dados vale como regra na hora: o usuário só é chamado quando não há resposta
-                id = repo.inserir(portal, "pergunta", pergunta, hash, r.path("resposta").asText(),
-                        "ia", SituacaoRepo.ATIVA, contextoVaga);
-                return new Resultado(Tipo.APLICADA, r.path("resposta").asText(), id);
-            }
+        // a IA diz que falta dado, mas você já respondeu esta pergunta em Pendências: vale a sua resposta
+        Optional<Situacao> sua = salva.filter(s -> !"ia".equals(s.origem()) && !nulo(s.promptOuResposta()));
+        if (sua.isPresent()) {
+            repo.incrementarUso(sua.get().id());
+            return new Resultado(Tipo.APLICADA, sua.get().promptOuResposta(), sua.get().id());
         }
         // campo declarado opcional e sem dado para preencher: segue em branco em vez de chamar o usuário
         if (opcional(pergunta)) return new Resultado(Tipo.APLICADA, "", 0);
-        id = repo.inserir(portal, "pergunta", pergunta, hash, null, "usuario",
-                SituacaoRepo.AGUARDANDO_USUARIO, contextoVaga);
+        // já existe pendência aberta para esta pergunta (outra tentativa ou rodada): reusa em vez de duplicar
+        Optional<Situacao> aberta = repo.pendentePorHash(hash);
+        long id = aberta.map(Situacao::id).orElseGet(() -> repo.inserir(portal, "pergunta", pergunta, hash, null, "usuario",
+                SituacaoRepo.AGUARDANDO_USUARIO, contextoVaga));
         if (naoInteragir()) return new Resultado(Tipo.SEM_RESPOSTA, null, id);
-        return aguardar(portal, pergunta, id, Tipo.RESPONDIDA_PELO_USUARIO, continuar);
+        Tipo tipoOk = aberta.isPresent() && SituacaoRepo.PENDENTE_CONFIRMACAO.equals(aberta.get().status())
+                ? Tipo.CONFIRMADA_PELO_USUARIO : Tipo.RESPONDIDA_PELO_USUARIO;
+        return aguardar(portal, pergunta, id, tipoOk, continuar);
     }
 
-    static boolean salarioSemRegime(String pergunta) {
-        String n = " " + Texto.normalizar(pergunta) + " ";
-        return PortalWebDriver.ehSalario(pergunta) && !n.contains(" pj ") && !n.contains(" clt ") && !n.contains("prestador")
-                && !n.contains("cooperad") && !n.contains("atual") && !n.contains("ultima");
+    /**
+     * Guarda a resposta da IA sem duplicar a regra: a dela mesma é atualizada; a sua (Pendências) não é sobrescrita.
+     * Devolve o id da regra.
+     */
+    private long gravarDaIa(String portal, String pergunta, String hash, String resposta, String contextoVaga,
+                            Optional<Situacao> salva) {
+        if (salva.isEmpty())
+            return repo.inserir(portal, "pergunta", pergunta, hash, resposta, "ia", SituacaoRepo.ATIVA, contextoVaga);
+        Situacao s = salva.get();
+        if ("ia".equals(s.origem()))
+            repo.atualizar(s.id(), s.padraoPergunta(), s.hash(), resposta, SituacaoRepo.ATIVA, "ia");
+        repo.incrementarUso(s.id());
+        return s.id();
     }
 
     /** Modo "não interagir": pergunta sem resposta vira vaga pulada, sem bip nem espera (a pendência fica registrada). */
@@ -242,22 +229,18 @@ public class SituacaoService {
             // regra "personalizada" guarda instrução (as antigas valem como a padrão); só "pergunta" traz resposta aprovada
             if ("personalizada".equals(s.tipo())) {
                 if (!INSTRUCOES_ANTIGAS.contains(s.promptOuResposta())) instrucao = nvl(s.promptOuResposta(), INSTRUCAO_PADRAO);
-            } else aprovada = nvl(s.promptOuResposta(), "");
+            } else if (!"ia".equals(s.origem())) aprovada = nvl(s.promptOuResposta(), ""); // só a sua vale de base
             repo.incrementarUso(id);
         } else {
             id = repo.inserir(portal, "personalizada", pergunta, Texto.hash(pergunta), INSTRUCAO_PADRAO,
                     "ia", SituacaoRepo.ATIVA, "");
         }
-        try {
-            String texto = ia.conversar(SYSTEM_TEXTO, pedidoTexto(pergunta, instrucao, aprovada, limite, contextoVaga, cv)).trim();
-            if (texto.isBlank() || "null".equalsIgnoreCase(texto)) return null;
-            textos.inserir(portal, pergunta, primeiraLinha(contextoVaga), cv == null ? "" : cv.nome(), texto);
-            return new Resultado(Tipo.APLICADA, texto, id);
-        } catch (IaClient.IaIndisponivel e) {
-            throw e; // todas as IAs falharam: a vaga é pulada (Orquestrador)
-        } catch (RuntimeException e) {
-            return null; // IA fora do ar: cai no fluxo normal (resposta salva ou chamar o usuário)
-        }
+        // falha da IA sobe: o Orquestrador para a busca e avisa
+        String texto = escreverTexto(pedido -> ia.conversar(SYSTEM_TEXTO, pedido),
+                pedidoTexto(pergunta, instrucao, aprovada, limite, contextoVaga, cv), empresaDaVaga(contextoVaga), !limite.isBlank());
+        if ("null".equalsIgnoreCase(texto)) return null; // a IA disse que não tem o que escrever: segue o fluxo das perguntas
+        textos.inserir(portal, pergunta, primeiraLinha(contextoVaga), cv == null ? "" : cv.nome(), texto);
+        return new Resultado(Tipo.APLICADA, texto, id);
     }
 
     private String pedidoTexto(String pergunta, String instrucao, String aprovada, String limite, String contextoVaga, Cv cv) {
@@ -266,11 +249,92 @@ public class SituacaoService {
                 + limite
                 + "\n\nVAGA:\n" + nvl(contextoVaga, "")
                 + "\n\nDADOS FIXOS:\n" + cvContexto.dadosParaPrompt()
-                + (cv != null && cv.textoExtraido() != null
-                    ? "\n\nCURRÍCULO ENVIADO PARA ESTA VAGA:\n" + cv.textoExtraido()
-                      + "\n\nOUTROS CURRÍCULOS DO CANDIDATO (mesma pessoa, outro foco; os fatos também valem):\n"
-                      + cvContexto.textoCvs()
-                    : "\n\nCURRÍCULOS DO CANDIDATO:\n" + cvContexto.textoCvs());
+                + "\n\nCURRÍCULO (fonte de verdade):\n"
+                + (cv != null && cv.textoExtraido() != null ? cv.textoExtraido() : cvContexto.textoCvs())
+                + correcoesAoCv();
+    }
+
+    /**
+     * Vai depois do currículo: o modelo pequeno segue o último que leu e ficava com o CV onde o candidato o corrigiu
+     * (inglês "básico (A2)" no CV, intermediário de fato; híbrido em MG aceito, o CV só cita Salvador).
+     */
+    private String correcoesAoCv() {
+        String fora = kv.get(KvRepo.DADO, "conhecimentos_fora_do_cv", "");
+        return "\n\nVALE SOBRE O CURRÍCULO (o próprio candidato corrigiu; onde o currículo diz outra coisa, vale isto):\n"
+                + (fora.isBlank() ? "" : "- " + fora + "\n")
+                + "- Modalidade: remoto de qualquer lugar do Brasil; presencial só em Salvador e região; híbrido em Salvador"
+                + " e região ou em qualquer cidade de Minas Gerais (ex.: Belo Horizonte). Fora disso, não.\n"
+                + "- Números, porcentagens, nomes de colegas e resultados: só os que estão escritos no currículo.\n"
+                + "- Áreas em que trabalhou: judiciário (Hammer Consult), agronegócio (DigiFarmz), ERP de gestão empresarial"
+                + " (Data Cempro, SYGECOM, com cupom fiscal, NFC-e, NF-e, PIX e contábil, ou seja, sistema fiscal,"
+                + " financeiro e de pagamento), monitoramento (SPOT), varejo (James Tip). Qualquer outra área: não tem"
+                + " experiência.\n"
+                + "- Tempo de uma tecnologia conta do primeiro emprego em que ela aparece: Kafka desde 2021, Laravel desde"
+                + " 2021, Node.js desde 2015, PHP desde 2007. Os 15 anos são de carreira, não de cada tecnologia.";
+    }
+
+    static final java.util.List<String> PROIBIDAS = java.util.List.of("possuo", "atuo", "atuando", "atuacao", "domino",
+            "no entanto", "alem disso", "agregar valor", "apaixonado", "dinamico", "solida", "robusto", "alta escala",
+            "desafio", "expertise", "focado");
+    static final int TAMANHO_MAXIMO_TEXTO = 300;
+
+    /** Nome da empresa no contexto da vaga ("VAGA: Empresa — Cargo (...)" na busca, "Empresa — Cargo" no teste). */
+    static String empresaDaVaga(String contextoVaga) {
+        String l = primeiraLinha(nvl(contextoVaga, "")).replaceFirst("^VAGA:\\s*", "");
+        int i = l.indexOf(" — ");
+        return i < 0 ? "" : l.substring(0, i).trim();
+    }
+
+    /** O que o texto da IA quebra das regras que dá para conferir sem IA; vazio quando está ok. */
+    static java.util.List<String> problemasDoTexto(String texto, String empresa, boolean temLimite) {
+        java.util.List<String> p = new java.util.ArrayList<>();
+        String n = " " + Texto.normalizar(texto) + " ";
+        for (String w : PROIBIDAS) if (n.contains(" " + w + " ")) p.add("tirar a palavra \"" + w + "\"");
+        String e = Texto.normalizar(empresa);
+        if (e.length() >= 3 && n.contains(" " + e + " ")) p.add("não citar o nome da empresa (" + empresa + ")");
+        if (texto.contains("—") || texto.contains("!")) p.add("sem travessão e sem exclamação");
+        if (!temLimite && texto.length() > TAMANHO_MAXIMO_TEXTO)
+            p.add("encurtar para até 250 caracteres, com um caso só (está com " + texto.length() + ")");
+        return p;
+    }
+
+    /**
+     * Pede o texto e, se ele quebra uma regra conferível (palavra proibida, nome da empresa, tamanho), pede uma vez
+     * a reescrita dizendo o que corrigir. O modelo grátis ignora parte do prompt; a segunda versão vale mesmo que
+     * ainda tenha algo, para não travar a vaga.
+     */
+    private String escreverTexto(java.util.function.UnaryOperator<String> chamar, String pedido, String empresa,
+                                 boolean temLimite) {
+        String texto = chamar.apply(pedido).trim();
+        if ("null".equalsIgnoreCase(texto)) return texto;
+        java.util.List<String> p = problemasDoTexto(texto, empresa, temLimite);
+        if (p.isEmpty()) return texto;
+        String refeito = chamar.apply(pedido + "\n\nSUA RESPOSTA ANTERIOR (rejeitada):\n" + texto
+                + "\n\nREESCREVA corrigindo: " + String.join("; ", p)
+                + ". Mantenha os mesmos fatos, sem acrescentar nada. Responda SOMENTE com o texto final.").trim();
+        return refeito.isBlank() || "null".equalsIgnoreCase(refeito) ? texto : refeito;
+    }
+
+    /**
+     * Múltipla escolha: o modelo pequeno esquece opções que estão no currículo ou em conhecimentos_fora_do_cv
+     * (Kubernetes, Terraform). Marca também toda opção curta escrita com essas palavras lá, fora a stack proibida.
+     */
+    String completarMultipla(String pergunta, String resposta) {
+        if (!pergunta.startsWith(Checkboxes.MARCADOR) || !pergunta.contains("[opções:")) return resposta;
+        String lista = pergunta.substring(pergunta.lastIndexOf("[opções:") + 8, pergunta.lastIndexOf(']'));
+        String fonte = " " + Texto.normalizar(cvContexto.textoCvs() + " " + kv.get(KvRepo.DADO, "conhecimentos_fora_do_cv", "")) + " ";
+        java.util.Set<String> proibida = new java.util.HashSet<>();
+        for (String t : kv.get(KvRepo.PREF, "stack_proibida", "").split(",")) if (!Texto.normalizar(t).isEmpty()) proibida.add(Texto.normalizar(t));
+        java.util.LinkedHashSet<String> marcadas = new java.util.LinkedHashSet<>();
+        for (String r : resposta.split("\\s*\\|\\s*")) if (!r.isBlank()) marcadas.add(r.trim());
+        boolean somou = false;
+        for (String op : lista.split("\\s*\\|\\s*")) {
+            String n = Texto.normalizar(op);
+            if (n.isEmpty() || n.split(" ").length > 3 || proibida.contains(n) || marcadas.contains(op.trim())) continue;
+            if (fonte.contains(" " + n + " ")) { marcadas.add(op.trim()); somou = true; }
+        }
+        if (somou) marcadas.removeIf(m -> Texto.normalizar(m).startsWith("nenhum"));
+        return String.join(" | ", marcadas);
     }
 
     /** Resposta de um modelo no teste de textos: o que iria para o campo e qual dos dois caminhos do sistema respondeu. */
@@ -294,12 +358,14 @@ public class SituacaoService {
         long inicio = System.currentTimeMillis();
         if (sensivel(chave)) return new Teste("sensível", "", "dado sensível: a busca chama você", 0);
         if (!fatual(chave) && discursiva(chave, areaDeTexto)) {
-            String texto = ia.conversarCom(modelo, SYSTEM_TEXTO, pedidoTexto(chave, INSTRUCAO_PADRAO, "", "", contextoVaga, null)).trim();
+            String texto = escreverTexto(pedido -> ia.conversarCom(modelo, SYSTEM_TEXTO, pedido),
+                    pedidoTexto(chave, INSTRUCAO_PADRAO, "", "", contextoVaga, null), empresaDaVaga(contextoVaga), false);
             return new Teste("texto personalizado", texto, "", System.currentTimeMillis() - inicio);
         }
         JsonNode r = IaClient.extrairJson(ia.conversarCom(modelo, SYSTEM, montarPedido(chave, contextoVaga, "")));
         boolean ok = r.path("resolvido").asBoolean(false) && !nulo(r.path("resposta").asText(""));
-        return new Teste(ok ? "resposta objetiva" : "não resolvido (vira pendência)", ok ? r.path("resposta").asText() : "",
+        return new Teste(ok ? "resposta objetiva" : "não resolvido (vira pendência)",
+                ok ? completarMultipla(chave, r.path("resposta").asText()) : "",
                 r.path("motivo").asText(""), System.currentTimeMillis() - inicio);
     }
 
@@ -341,37 +407,56 @@ public class SituacaoService {
     }
 
     private static final String SYSTEM_TEXTO = """
-            Você escreve, em primeira pessoa e em português do Brasil, a resposta de um candidato para um campo de texto livre
-            de uma candidatura. O candidato é um desenvolvedor sênior e escreve como um: direto, seguro, sem se vender. Pense
-            em como ele responderia a um colega numa conversa, não num anúncio. Se houver LIMITE DO CAMPO no pedido, ele manda.
+            Você escreve, em primeira pessoa e em português do Brasil, a resposta de um candidato para um campo de texto
+            de uma candidatura. Ele é um dev sênior respondendo rápido, como responderia a um recrutador no chat: direto,
+            sem se vender. Se houver LIMITE DO CAMPO no pedido, ele manda.
 
-            Como responder:
-            - Comece pela resposta (sim, não, o valor, a data, o fato). Não repita nem parafraseie a pergunta.
-            - Pergunta de logística ou cadastro (disponibilidade, início, presencial/híbrido, mudança, PcD, parentes na
-              empresa, certificações, nome, formação): só a resposta, sem falar de experiência ou stack. Ex.: "Sim, posso.",
-              "Imediata.", "Não tenho certificações.".
-            - Pergunta de experiência, situação ou apresentação ("conte", "descreva", "comente", "fale sobre você", "por
-              que"): no máximo 2 frases curtas, 250 caracteres no total, com um único caso do currículo. Pergunta de
-              sim/não sobre experiência: 1 frase, até 150 caracteres. Passou disso, corte: tamanho é regra, não sugestão.
-            - Situação que o currículo não conta em detalhe (um bug, uma mentoria, uma decisão): use o fato do currículo
-              que mais se aproxima, do jeito que está escrito lá, sem criar causa, serviço, data, métrica ou personagem.
-              Melhor uma resposta genérica e verdadeira do que uma história detalhada e inventada.
-              Não costure itens de partes diferentes do currículo numa mesma história, e meta (SLO, objetivo) não é
-              resultado alcançado. Ex. bom: "Na Digifarmz implantei CI/CD que reduziu os rollbacks em 90%.".
-            - Tecnologia que ele não tem: diga numa frase curta e, no máximo, cite a mais próxima que ele usa. Ex.: "Não
-              trabalhei com C#. Meu backend é Node.js e Java, com Spring Boot.". Não recite a stack inteira.
-            - Stack ou perfil, quando perguntado: comece pelo que a vaga pede. O leque dele é backend em Node.js/TypeScript,
-              Java (Spring Boot) e PHP (Laravel), frontend em React e Vue.js. Nunca omita PHP/Laravel quando a vaga pedir PHP.
+            Tamanho (é regra, não sugestão):
+            - Logística ou cadastro (disponibilidade, início, modalidade, mudança, PcD, parentes na empresa, certificações,
+              nome, CEP, formação): só a resposta, sem falar de experiência. Ex.: "Imediata.", "Não tenho certificações.",
+              "Tecnólogo em ADS pela UNIASSELVI, concluído em 2025.".
+            - Sim/não sobre experiência: 1 frase, até 150 caracteres. Ex.: "Sim, uso Kafka desde 2021, na DigiFarmz e hoje
+              na Hammer Consult.".
+            - Experiência, situação ou apresentação ("conte", "descreva", "comente", "fale sobre você", "por que"): até 2
+              frases curtas, 250 caracteres no total, com um caso só.
 
-            Tom: português falado por dev, palavras simples e corretas (sem gíria nem diminutivo). Prefira "tenho", "trabalhei", "usei", "fiz" a "possuo", "atuo",
-            "atuação", "no entanto", "além disso", "alinhado às necessidades", "habilidades que se aplicam", "agregar valor".
-            Sem clichês nem adjetivos de propaganda ("apaixonado", "dinâmico", "sólida", "robusto", "alta escala"), sem
-            saudação, sem frase de fechamento, sem nome de empresa da vaga.
+            Conteúdo:
+            - Comece pela resposta. Não repita nem parafraseie a pergunta.
+            - O CURRÍCULO é a fonte de verdade, junto com conhecimentos_fora_do_cv (nos dados fixos), que o próprio candidato
+              informou e vale sobre o currículo. Use os fatos do jeito que estão lá, sem criar empresa, tecnologia, tempo,
+              causa, número ou personagem, e sem juntar fatos de empregos diferentes numa história só. Meta (SLO) não é
+              resultado alcançado. Se o currículo não traz o detalhe, uma resposta genérica e verdadeira é melhor.
+            - Tecnologia que ele não tem: diga numa frase e cite no máximo a mais próxima que ele usa. Ex.: "Não trabalhei
+              com C#. No backend uso Node.js, PHP e Java.". Não recite a stack inteira.
+            - Stack, quando perguntada: comece pelo que a vaga pede e que ele tem. Se a vaga pede PHP, cite PHP/Laravel.
+            - A VAGA diz o que a empresa pede, não o que ele tem: nunca afirme algo só porque a vaga pede. Ele "tem
+              experiência" com o que está num emprego do currículo; o que só está nas competências ele "conhece" ou "já
+              usou", nunca "domina". Os fortes dele são Node.js, TypeScript, PHP/Laravel, Kafka, AWS e microsserviços.
+            - Cidade, regime e idiomas: os do currículo. Presencial só em Salvador e região; híbrido em Salvador e região
+              ou em Minas Gerais. Fora disso, ou mudança de cidade: diga que não e que topa remoto. Inglês: intermediário,
+              nunca fluência ou conversação.
+            - "Por que a vaga" ou "o que te fez se candidatar": fale do que ele já faz que bate com a vaga (os fortes
+              acima). Tecnologia ou área que a vaga pede e ele não tem forte (ex.: Java) não entra.
+            - A pergunta pede um caso que o currículo não descreve (mentoria, conflito, erro, feedback): conte em uma
+              ou duas frases gerais o que ele faz, usando conhecimentos_fora_do_cv se tiver, sem criar pessoa,
+              tecnologia, situação ou resultado.
+            - Modalidade, disponibilidade e salário só entram se a pergunta pedir. Numa apresentação, não fale de remoto,
+              híbrido ou início.
+            - Valores: só o número com ponto, ex.: 7.000.
 
-            Fatos: use somente o currículo e os dados fixos. Nunca invente empresa, tecnologia, ferramenta, tempo, data ou
-            resultado. Número, porcentagem ou métrica só se estiver escrito no currículo, ligado ao mesmo fato.
-            Inglês: nunca afirme fluência oral. Valores (salário) só com o número, ex.: 10.000.
-            Sem markdown, sem títulos, sem aspas, sem inglês. Responda SOMENTE com o texto final, pronto para colar no campo.
+            Natural e simples: escreva como ele digitaria num chat com o recrutador, em ordem direta (sujeito, verbo,
+            fato), frases curtas, sem currículo em forma de frase nem lista de tecnologias. Leia a resposta em voz alta:
+            se soa como texto de LinkedIn, simplifique.
+            Ex. bom (apresentação): "Sou dev backend há mais de 15 anos. Hoje trabalho com PHP, Laravel e Kafka na Hammer
+            Consult, processando eventos de todas as comarcas de Minas Gerais."
+            Ex. ruim: "Engenheiro de Software Sênior focado em sistemas distribuídos, atuando da arquitetura ao deploy."
+
+            Tom: palavras simples, como dev fala ("tenho", "trabalhei", "usei", "fiz"). Palavras PROIBIDAS (reescreva a
+            frase se aparecerem): "possuo", "atuo", "atuando", "atuação", "domino", "no entanto", "além disso", "agregar
+            valor", "apaixonado", "dinâmico", "sólida", "robusto", "alta escala", "desafio", "expertise", "focado".
+            Sem saudação, sem frase de fechamento, sem nome da empresa da vaga, sem travessão, sem exclamação. Não comece
+            toda resposta com "Sim,".
+            Sem markdown, títulos, aspas ou inglês. Responda SOMENTE com o texto final, pronto para colar no campo.
             """;
 
 
@@ -414,16 +499,35 @@ public class SituacaoService {
     }
 
     private static final String SYSTEM = """
-            Você preenche formulários de candidatura em nome de um programador sênior: as respostas têm a segurança e a
-            objetividade de um desenvolvedor sênior. Se houver LIMITE DO CAMPO no pedido (tamanho máximo ou só número), a
-            resposta já tem que respeitá-lo. Responda SOMENTE com JSON:
-            {"resolvido": true|false, "resposta": "o mínimo que responde: palavra, número ou frase curta (até 100 caracteres)", "motivo": "por quê"}.
-            A resposta soa como um dev escrevendo rápido: começa pelo fato, não repete a pergunta, sem "possuo"/"atuo" e sem
-            falar de experiência quando a pergunta não pede.
-            Regras: use apenas fatos do CV, dos dados fixos e das respostas já salvas. Nunca invente experiência.
-            Se faltar informação, responda {"resolvido": false, "resposta": "", "motivo": "o que falta"}.
-            Pretensão salarial: só o valor mensal, sem R$ e sem texto (ex.: 10.000). Regime: o da pergunta; se ela não diz, o
-            da VAGA (PJ, CLT, cooperado = PJ); valores conforme as PREFERÊNCIAS. Anos de experiência: só o número (ex.: 5); tecnologia que não aparece no CV => resolvido com "0". Dados sensíveis (RG, nome do pai, senhas, bancários) => não resolvido.
+            Você preenche um formulário de candidatura em nome de um dev sênior. Responda SOMENTE com JSON:
+            {"resolvido": true|false, "resposta": "...", "motivo": "por quê"}.
+            A resposta é o mínimo que responde: a opção, uma palavra, um número ou uma frase curta (até 100 caracteres).
+            Começa pelo fato, não repete a pergunta, sem "possuo"/"atuo" e sem falar de experiência quando não pedem.
+            Se houver LIMITE DO CAMPO (tamanho máximo ou só número), respeite.
+
+            Fonte: o CURRÍCULO, os dados fixos, as preferências e as respostas já salvas (dadas pelo candidato). O currículo
+            manda: se uma resposta salva contradiz o currículo, vale o currículo. Exceção: conhecimentos_fora_do_cv (nos dados
+            fixos) foi dito pelo próprio candidato e vale sobre o currículo. Nunca invente experiência.
+            A VAGA só diz o que a empresa pede; ela nunca é prova de que o candidato tem algo.
+            - "Sim" sobre experiência, área ou domínio (ex.: sistemas financeiros, pagamentos, saúde, Flutter) só se o
+              currículo ou conhecimentos_fora_do_cv citam isso com essas palavras ou equivalentes diretos. Parecido não
+              conta (API REST não é sistema de pagamento). Na dúvida, "Não".
+            - Tecnologia, ferramenta ou área que não aparece no currículo nem em conhecimentos_fora_do_cv: "Não", "Nenhum"
+              ou "0" (resolvido true). Se as opções são só faixas de tempo sem zero, resolvido false.
+            - Múltipla escolha: confira cada opção, uma a uma, no currículo e em conhecimentos_fora_do_cv, e marque todas
+              as que aparecem em qualquer um dos dois.
+            - Nível: Avançado para o que está no resumo, num emprego ou é ferramenta do dia a dia listada (Git, Linux, SQL);
+              Intermediário para o que só está nas competências ou em projeto pessoal; Básico para o que só tangencia o
+              currículo; Nenhum para o que não aparece.
+            - Anos de experiência: só o número, do primeiro ao último emprego em que a tecnologia aparece ("Atual" vai até a
+              DATA DE HOJE), nunca acima do tempo de carreira do currículo. Projeto pessoal não conta. Só nas competências,
+              sem emprego: resolvido false. Em faixas, marque UMA.
+            - Pretensão: só o valor mensal com ponto, sem R$ (ex.: 7.000). Regime: o da pergunta; se ela não diz, o da VAGA
+              (cooperado = PJ); sem regime em lugar nenhum, CLT. Valores das PREFERÊNCIAS. Em faixas, a que contém o valor.
+            - Cidade, idiomas e formação: os do currículo. Presencial só em Salvador e região; híbrido em Salvador e região
+              ou em Minas Gerais; fora disso, ou mudança de cidade: "Não". Idioma que o currículo não cita: o nível mais baixo.
+            - Dados sensíveis (RG, nome do pai, senhas, bancários): resolvido false.
+            - Faltou informação: {"resolvido": false, "resposta": "", "motivo": "o que falta"}.
             """;
 
     private String montarPedido(String pergunta, String contextoVaga, String limite) {
@@ -439,6 +543,7 @@ public class SituacaoService {
         sb.append("\n\nPREFERÊNCIAS:\n").append(kv.todos(KvRepo.PREF));
         sb.append("\n\nRESPOSTAS JÁ SALVAS (as mais parecidas com a pergunta):\n").append(cvContexto.respostasSalvas(pergunta, 40));
         sb.append("\n\nCURRÍCULO:\n").append(cvContexto.textoCvs());
+        sb.append(correcoesAoCv());
         return sb.toString();
     }
 }

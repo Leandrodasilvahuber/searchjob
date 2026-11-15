@@ -12,7 +12,8 @@ import org.openqa.selenium.JavascriptExecutor;
 import org.openqa.selenium.WebDriver;
 
 /**
- * Indeed: bloqueia HTTP simples (Cloudflare), então a busca também roda no Firefox.
+ * Indeed: bloqueia HTTP simples (Cloudflare), então a busca roda no Firefox do robô. Login e "não sou um robô"
+ * são feitos num Firefox comum, sem automação ({@link FabricaDrivers#loginForaDoRobo}).
  * Só candidata em "Candidatura simplificada"/Indeed Apply; vaga que leva ao site da empresa é pulada.
  */
 public class IndeedDriver extends PortalWebDriver {
@@ -32,12 +33,18 @@ public class IndeedDriver extends PortalWebDriver {
     @SuppressWarnings("unchecked")
     public List<Vaga> buscar(String termo, int max) {
         WebDriver d = navegador.driver();
-        d.get("https://br.indeed.com/jobs?q=" + URLEncoder.encode(termo, StandardCharsets.UTF_8)
-                + "&fromage=" + recenciaDias + "&sort=date");
-        pausa(3500);
+        String url = "https://br.indeed.com/jobs?q=" + URLEncoder.encode(termo, StandardCharsets.UTF_8)
+                + "&fromage=" + recenciaDias + "&sort=date";
+        // depois do "Resolvido" a busca é repetida: se você já passou pela verificação nesta página, lê sem recarregar
+        // (recarregar pode trazer o desafio de novo)
+        if (!(String.valueOf(d.getCurrentUrl()).startsWith(url) && !desafio(d))) {
+            abrirComPrazo(d, url);
+            pausa(3500);
+        }
+        if (!esperarDesafioPassar(d))
+            throw new IllegalStateException("CAPTCHA/verificação no Indeed (\"não sou um robô\") — resolva na janela do "
+                    + "Firefox e clique em Resolvido");
         String corpo = Texto.normalizar(d.findElement(By.tagName("body")).getText());
-        if (corpo.contains("security check") || corpo.contains("just a moment") || corpo.contains("captcha"))
-            throw new IllegalStateException("CAPTCHA/verificação no Indeed — resolva na janela do Firefox e inicie de novo");
         if (pedeLoginGoogle(corpo) || menuAcessarVisivel(d)
                 || !d.findElements(By.cssSelector("iframe[src*='accounts.google.com']")).isEmpty())
             throw new IllegalStateException("LOGIN necessário no Indeed (menu Acessar/modal do Google) — entre na janela do Firefox e responda \"continuar\"");
@@ -103,7 +110,24 @@ public class IndeedDriver extends PortalWebDriver {
     }
 
     @Override
+    public Boolean logado() {
+        return logadoPassandoDesafio("https://myjobs.indeed.com");
+    }
+
+    @Override
+    public boolean abrirLogin() {
+        return abrirLoginPassandoDesafio();
+    }
+
+    @Override
+    public boolean pedeCaptcha() {
+        return desafio(navegador.driver()) || super.pedeCaptcha();
+    }
+
+    @Override
     protected Optional<Desfecho> casoEspecial(WebDriver d, String corpo) {
+        Optional<Desfecho> captcha = desafioNaCandidatura(d);
+        if (captcha.isPresent()) return captcha;
         boolean simplificada = !d.findElements(By.cssSelector("#indeedApplyButton, [id*=indeedApply], button[aria-label*='Candidatura simplificada' i]")).isEmpty()
                 || corpo.contains("candidatura simplificada") || corpo.contains("indeed apply");
         boolean externa = corpo.contains("candidate se no site da empresa") || corpo.contains("candidatar se no site da empresa")

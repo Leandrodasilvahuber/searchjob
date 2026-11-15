@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -65,6 +66,7 @@ class SessaoE2ETest extends BaseIT {
         final Map<String, Desfecho> desfechos = new HashMap<>();
         final Map<String, Integer> tentativas = new HashMap<>();
         final Map<String, String> cvPorUrl = new HashMap<>();
+        final java.util.List<String> buscas = new java.util.ArrayList<>();
         List<Vaga> vagas = List.of();
         @Override
         public Boolean logado() {
@@ -78,6 +80,7 @@ class SessaoE2ETest extends BaseIT {
 
         @Override
         public List<Vaga> buscar(String termo, int max) {
+            buscas.add(termo);
             return vagas;
         }
 
@@ -116,6 +119,7 @@ class SessaoE2ETest extends BaseIT {
         portal.desfechos.clear();
         portal.tentativas.clear();
         portal.cvPorUrl.clear();
+        portal.buscas.clear();
     }
 
     private JsonNode rodar() throws Exception {
@@ -254,22 +258,41 @@ class SessaoE2ETest extends BaseIT {
     }
 
     @Test
-    void iaIndisponivelPulaAVagaSegueEAvisaUmaVez() throws Exception {
+    void iaQueCaiNoMeioParaABuscaEAvisa() throws Exception {
         when(ia.conversarJson(anyString(), anyString())).thenThrow(new IaClient.IaIndisponivel("HTTP 503", null));
         portal.vagas = List.of(vaga("f1", "Dev Laravel", "php laravel"), vaga("f2", "Dev Vue", "vue"));
         assertEquals(302, http.post("/iniciar", Map.of()).status());
+        JsonNode e = esperarFim();
+        verify(ia, times(1)).conversarJson(anyString(), anyString());
+        assertEquals(0, e.path("puladas").asInt(), "a vaga não conta como pulada");
+        assertTrue(e.path("alerta").asText().contains("Acme — Dev Laravel"), "alerta da falha: " + e.path("alerta"));
+        assertTrue(e.path("log").toString().contains("busca parada"));
+        assertTrue(portal.tentativas.isEmpty(), "sem IA nenhuma vaga é aberta");
+        assertTrue(candidaturas.listar("", "").isEmpty(), "a vaga não é gravada: entra de novo na próxima sessão");
+        verify(aviso).chamarUsuario();
+    }
+
+    @Test
+    void iaQueNaoRespondeNoInicioNaoBusca() throws Exception {
+        when(ia.falhaAoResponder()).thenReturn(Optional.of("Z.ai glm-4.5-flash HTTP 401"));
+        portal.vagas = List.of(vaga("g1", "Dev Laravel", "php laravel"));
+        assertEquals(302, http.post("/iniciar", Map.of()).status());
+        JsonNode e = esperarFim();
+        assertTrue(e.path("alerta").asText().contains("busca não foi iniciada"), "alerta: " + e.path("alerta"));
+        assertTrue(e.path("alerta").asText().contains("HTTP 401"));
+        verify(ia, never()).conversarJson(anyString(), anyString());
+        assertTrue(portal.buscas.isEmpty(), "nenhum portal é consultado");
+        verify(aviso).chamarUsuario();
+    }
+
+    private JsonNode esperarFim() throws Exception {
         JsonNode e = null;
         for (int i = 0; i < 100; i++) {
             Thread.sleep(200);
             e = JSON.readTree(http.get("/api/estado").corpo()).path("estado");
-            if (!e.path("rodando").asBoolean() && e.path("log").toString().contains("terminei")) break;
+            if (!e.path("rodando").asBoolean() && !e.path("alerta").asText().isEmpty()) break;
         }
-        verify(ia, times(2)).conversarJson(anyString(), anyString());
-        assertEquals(2, e.path("puladas").asInt(), "as duas vagas são puladas e a sessão segue até o fim");
-        assertTrue(e.path("alerta").asText().contains("Acme — Dev Laravel"), "o alerta é da primeira falha: " + e.path("alerta"));
-        assertEquals(1, e.path("log").toString().split("IA indisponível\\\",").length - 1, "um só aviso de erro");
-        assertTrue(portal.tentativas.isEmpty(), "sem IA nenhuma vaga é aberta");
-        assertTrue(candidaturas.listar("", "").isEmpty(), "a vaga não é gravada: entra de novo na próxima sessão");
+        return e;
     }
 
     @Test

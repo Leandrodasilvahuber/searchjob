@@ -170,7 +170,8 @@ pagina("/bloqueada", "<h1>Vaga</h1><p>Você não pode se candidatar : esta vaga 
 
     @Test
     void respondePerguntasDeMultiplaEscolhaPelasRespostasSalvas() {
-        when(ia.configurado()).thenReturn(false);
+        // a IA (mock) não resolve as objetivas: valem as suas respostas de Pendências; o texto aberto é dela
+        when(ia.conversar(any(), any())).thenReturn("15 anos de backend");
         String q1 = "Você tem experiência com Node.js? [opções: Sim | Não]";
         String q2 = "Qual seu regime preferido? [opções: CLT | PJ]";
         repo.inserir("Local", "pergunta", q1, Texto.hash(q1), "Sim, 10 anos", "usuario", SituacaoRepo.ATIVA, "");
@@ -192,7 +193,6 @@ pagina("/bloqueada", "<h1>Vaga</h1><p>Você não pode se candidatar : esta vaga 
 
     @Test
     void radioSemNameEntraPeloRadiogroupEGrupoInvisivelEIgnorado() {
-        when(ia.configurado()).thenReturn(false);
         String q = "Modelo de trabalho? [opções: Híbrido | Remoto]";
         repo.inserir("Local", "pergunta", q, Texto.hash(q), "Remoto", "usuario", SituacaoRepo.ATIVA, "");
         NavegadorFirefox nav = navegador();

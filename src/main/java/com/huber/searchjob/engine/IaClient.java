@@ -67,6 +67,16 @@ public class IaClient {
         return !provedores().isEmpty();
     }
 
+    /** Chamada curta para saber se alguma IA responde agora; devolve o erro, ou vazio quando respondeu. */
+    public java.util.Optional<String> falhaAoResponder() {
+        try {
+            conversar("Responda somente: OK", "OK?");
+            return java.util.Optional.empty();
+        } catch (IaIndisponivel e) {
+            return java.util.Optional.of(String.valueOf(e.getMessage()));
+        }
+    }
+
     private final ThreadLocal<String> ultimoModelo = new ThreadLocal<>();
 
     /** Modelo que respondeu a última chamada desta thread (vazio se nenhuma IA foi usada desde {@link #esquecerModelo()}). */
@@ -178,9 +188,12 @@ public class IaClient {
     static LimiteExcedido limite(String provedor, String modelo, HttpResponse<String> resp) {
         String corpo = resp.body() == null ? "" : resp.body().toLowerCase();
         boolean diario = corpo.contains("per-day") || corpo.contains("per day") || corpo.contains("daily");
+        // a Z.ai free devolve 429 com code 1305 quando o servidor está cheio: passa em segundos, não é cota
+        boolean sobrecarga = corpo.contains("overloaded") || corpo.contains("\"1305\"");
         String volta = resp.headers().firstValue("X-RateLimit-Reset").map(IaClient::horario).orElse("");
-        String msg = provedor + " " + modelo + " esgotado (HTTP 429): "
-                + (diario ? "a cota diária de chamadas acabou" : "limite de requisições por minuto")
+        String msg = provedor + " " + modelo + (sobrecarga ? " sobrecarregado (HTTP 429): " : " esgotado (HTTP 429): ")
+                + (diario ? "a cota diária de chamadas acabou"
+                        : sobrecarga ? "servidor do provedor cheio, tente de novo em instantes" : "limite de requisições por minuto")
                 + (volta.isEmpty() ? "" : ", libera às " + volta)
                 + (diario ? " — use outro modelo ou ponha créditos no provedor" : "");
         return new LimiteExcedido(msg, resp.headers().firstValue("Retry-After").map(IaClient::segundosEmMs).orElse(0L), diario);

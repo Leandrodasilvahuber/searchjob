@@ -2,16 +2,49 @@ package com.huber.searchjob.engine;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import org.openqa.selenium.WebDriver;
+import org.openqa.selenium.chrome.ChromeDriver;
+import org.openqa.selenium.chrome.ChromeDriverService;
+import org.openqa.selenium.chrome.ChromeOptions;
 import org.openqa.selenium.firefox.FirefoxDriver;
 import org.openqa.selenium.firefox.FirefoxOptions;
 
 /**
  * Firefox dirigido por Selenium com perfil persistente em data/firefox-profile
  * (faça login uma vez e a sessão fica salva). Não usa o Firefox aberto do usuário para não travar o perfil.
+ * <p>
+ * Com {@link #chrome()}, abre o Google Chrome (perfil em data/chrome-profile) em vez do Firefox: usado no Indeed,
+ * onde o Cloudflare prende o Firefox do Selenium no "não sou um robô" sem fim.
  */
 public class NavegadorFirefox {
     private WebDriver driver;
+    private final boolean chrome;
+    /** Processo do Chrome aberto por nós (o Selenium só se conecta a ele): fechar() encerra. */
+    private Process processoChrome;
+
+    public NavegadorFirefox() {
+        this(false);
+    }
+
+    private NavegadorFirefox(boolean chrome) {
+        this.chrome = chrome;
+    }
+
+    /** Navegador Chrome com perfil próprio, para os portais que barram o Firefox automatizado. */
+    public static NavegadorFirefox chrome() {
+        return new NavegadorFirefox(true);
+    }
+
+    public boolean ehChrome() {
+        return chrome;
+    }
+
+    /** Nome do navegador para as mensagens ("resolva na janela do …"). */
+    public String nome() {
+        return chrome ? "Chrome" : "Firefox";
+    }
     /** Navegador oculto (painel): a janela fica minimizada e só aparece quando o robô chama você. */
     private volatile boolean oculto;
 
@@ -26,7 +59,7 @@ public class NavegadorFirefox {
     public synchronized void mostrar() {
         if (driver == null) return;
         try {
-            driver.manage().window().maximize(); // no Firefox, restaura a janela minimizada
+            driver.manage().window().maximize(); // restaura a janela minimizada
             driver.switchTo().window(driver.getWindowHandle());
         } catch (org.openqa.selenium.WebDriverException e) {
             // sem janela para mostrar: o próximo driver() abre outra
@@ -49,6 +82,15 @@ public class NavegadorFirefox {
                 driver.getWindowHandle(); // sessão viva?
             } catch (org.openqa.selenium.WebDriverException e) {
                 fechar(); // Firefox/geckodriver morreu (ou foi fechado): abre outro em vez de falhar todas as vagas seguintes
+            }
+        }
+        if (driver == null && chrome) {
+            try {
+                driver = abrirChrome();
+                esconder();
+            } catch (Exception e) {
+                fechar();
+                throw new IllegalStateException("Não foi possível abrir o Chrome: " + e.getMessage(), e);
             }
         }
         if (driver == null) {
@@ -83,12 +125,157 @@ public class NavegadorFirefox {
     }
 
     /**
+     * O Chrome é aberto como um Chrome comum (sem as flags de automação que o chromedriver põe) e o Selenium só se
+     * conecta pela porta de depuração. Assim o navigator.webdriver fica false e o desafio do Cloudflare/"não sou um
+     * robô" do Indeed passa sozinho ou com um clique seu, em vez de voltar sem fim.
+     */
+    private WebDriver abrirChrome() throws Exception {
+        Path perfil = Path.of(System.getProperty("searchjob.chrome-profile", "data/chrome-profile")).toAbsolutePath();
+        Files.createDirectories(perfil);
+        Path porta = perfil.resolve("DevToolsActivePort");
+        for (int tentativa = 1; ; tentativa++) {
+            Files.deleteIfExists(porta);
+            List<String> cmd = new ArrayList<>(List.of(binarioChrome(), "--user-data-dir=" + perfil,
+                    "--remote-debugging-port=0", "--remote-allow-origins=*", "--no-first-run", "--no-default-browser-check",
+                    "--lang=pt-BR", "--password-store=basic", "--start-maximized"));
+            if (Boolean.getBoolean("searchjob.headless")) cmd.add("--headless=new");
+            cmd.add("about:blank");
+            processoChrome = new ProcessBuilder(cmd).redirectErrorStream(true)
+                    .redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
+            String endereco = null;
+            for (int i = 0; i < 150 && endereco == null && processoChrome.isAlive(); i++) {
+                if (Files.exists(porta)) {
+                    List<String> linhas = Files.readAllLines(porta);
+                    if (!linhas.isEmpty() && !linhas.get(0).isBlank()) endereco = "127.0.0.1:" + linhas.get(0).trim();
+                }
+                if (endereco == null) Thread.sleep(200);
+            }
+            if (endereco != null) {
+                ChromeOptions o = new ChromeOptions();
+                o.setExperimentalOption("debuggerAddress", endereco);
+                o.setPageLoadTimeout(java.time.Duration.ofSeconds(60));
+                o.setScriptTimeout(java.time.Duration.ofSeconds(30));
+                var cliente = org.openqa.selenium.remote.http.ClientConfig.defaultConfig().readTimeout(java.time.Duration.ofSeconds(45));
+                ChromeDriver c = new ChromeDriver(ChromeDriverService.createDefaultService(), o, cliente);
+                // ao conectar, o chromedriver pode ficar preso numa aba que o Chrome fechou ao abrir: vai para uma viva
+                try {
+                    c.getWindowHandle();
+                    c.getTitle();
+                } catch (org.openqa.selenium.WebDriverException e) {
+                    var abas = c.getWindowHandles();
+                    if (abas.isEmpty()) c.switchTo().newWindow(org.openqa.selenium.WindowType.TAB);
+                    else c.switchTo().window(abas.iterator().next());
+                }
+                // o Cloudflare olha navigator.webdriver: esconde em toda página nova
+                try {
+                    c.executeCdpCommand("Page.addScriptToEvaluateOnNewDocument", java.util.Map.of("source",
+                            "Object.defineProperty(Navigator.prototype,'webdriver',{get:()=>false,configurable:true});"));
+                } catch (org.openqa.selenium.WebDriverException e) {
+                    // sem CDP: segue assim mesmo
+                }
+                return c;
+            }
+            processoChrome.destroyForcibly();
+            // Chrome órfão (execução anterior) segurando o perfil: o novo só repassa a URL para ele e sai
+            if (tentativa >= 2 || !liberarPerfilChrome(perfil))
+                throw new IllegalStateException("o Chrome não abriu a porta de depuração (perfil " + perfil + " em uso?)");
+        }
+    }
+
+    /**
+     * Login/CAPTCHA à mão no Chrome: o Google recusa login ("Esse navegador ou app pode não ser seguro") em Chrome
+     * com porta de depuração. Fecha o Chrome do robô e abre um Chrome comum, com o mesmo perfil, na página em que o
+     * robô estava. Você entra; os cookies ficam no perfil e o robô reabre o dele já logado ({@link #fecharLoginManual}).
+     * No Firefox é igual: o Cloudflare do Indeed prende o Firefox do Selenium no "não sou um robô", mas não um Firefox
+     * comum com o mesmo perfil.
+     */
+    public synchronized void abrirLoginManual() {
+        String url = "about:blank";
+        if (driver != null) {
+            try {
+                url = driver.getCurrentUrl();
+            } catch (org.openqa.selenium.WebDriverException e) {
+                // janela morta: abre em branco
+            }
+        }
+        fechar();
+        if (!chrome) {
+            try {
+                Path perfil = Path.of(System.getProperty("searchjob.firefox-profile", "data/firefox-profile")).toAbsolutePath();
+                liberarPerfil(perfil);
+                // fora do geckodriver, o Firefox do snap só abre pelo atalho (o executável interno pede as libs do snap)
+                String binario = Files.isExecutable(Path.of("/snap/bin/firefox")) ? "/snap/bin/firefox"
+                        : binarioFirefox() != null ? binarioFirefox() : "firefox";
+                processoChrome = new ProcessBuilder(binario, "-profile", perfil.toString(),
+                        "-no-remote", "-new-instance", url == null || url.isBlank() ? "about:blank" : url)
+                        .redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
+            } catch (java.io.IOException e) {
+                processoChrome = null;
+            }
+            return;
+        }
+        try {
+            Path perfil = Path.of(System.getProperty("searchjob.chrome-profile", "data/chrome-profile")).toAbsolutePath();
+            Files.createDirectories(perfil);
+            liberarPerfilChrome(perfil);
+            processoChrome = new ProcessBuilder(binarioChrome(), "--user-data-dir=" + perfil, "--no-first-run",
+                    "--no-default-browser-check", "--lang=pt-BR", "--password-store=basic", "--start-maximized",
+                    url == null || url.isBlank() ? "about:blank" : url)
+                    .redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
+        } catch (java.io.IOException e) {
+            processoChrome = null;
+        }
+    }
+
+    /** Fecha o Chrome do login manual; o próximo {@link #driver()} reabre o do robô com o mesmo perfil (já logado). */
+    public synchronized void fecharLoginManual() {
+        if (driver == null) fechar();
+    }
+
+    /** Encerra os Chrome que ainda usam o perfil e apaga os locks. Devolve false se não havia nada para liberar. */
+    static boolean liberarPerfilChrome(Path perfil) {
+        boolean liberou = false;
+        for (ProcessHandle p : ProcessHandle.allProcesses().toList()) {
+            if (p.pid() == ProcessHandle.current().pid()) continue;
+            String cmd = p.info().commandLine().orElse("");
+            if (cmd.contains("chrom") && !cmd.contains("chromedriver") && cmd.contains("--user-data-dir=" + perfil)) {
+                p.destroyForcibly();
+                try {
+                    p.onExit().get(10, java.util.concurrent.TimeUnit.SECONDS);
+                } catch (Exception e) {
+                    // segue: o lock é apagado mesmo assim
+                }
+                liberou = true;
+            }
+        }
+        for (String lock : new String[] {"SingletonLock", "SingletonSocket", "SingletonCookie"}) {
+            try {
+                liberou |= Files.deleteIfExists(perfil.resolve(lock));
+            } catch (java.io.IOException e) {
+                // sem permissão: o erro original sobe
+            }
+        }
+        return liberou;
+    }
+
+    /** google-chrome do sistema; pode ser forçado com -Dsearchjob.chrome-binary. */
+    static String binarioChrome() {
+        String forcado = System.getProperty("searchjob.chrome-binary");
+        if (forcado != null && !forcado.isBlank()) return forcado;
+        for (String b : new String[] {"/usr/bin/google-chrome-stable", "/usr/bin/google-chrome", "/usr/bin/chromium",
+                "/usr/bin/chromium-browser", "/snap/bin/chromium"})
+            if (Files.isExecutable(Path.of(b))) return b;
+        return "google-chrome";
+    }
+
+    /**
      * Encerra os Firefox que ainda usam o perfil e apaga o lock que ficou para trás.
      * Devolve false se não havia nada para liberar (o erro é outro).
      */
     static boolean liberarPerfil(Path perfil) {
         boolean liberou = false;
         for (ProcessHandle p : ProcessHandle.allProcesses().toList()) {
+            if (p.pid() == ProcessHandle.current().pid()) continue; // o próprio app (o caminho do perfil pode estar no -D)
             String cmd = p.info().commandLine().orElse("");
             if (cmd.contains("firefox") && !cmd.contains("geckodriver") && cmd.contains(perfil.toString())) {
                 p.destroyForcibly();
@@ -147,6 +334,20 @@ public class NavegadorFirefox {
             } finally {
                 driver = null;
             }
+        }
+        if (processoChrome != null) {
+            // conectado pela porta de depuração, o quit() não fecha o Chrome: encerra o processo. SIGTERM primeiro, para
+            // o Chrome gravar os cookies (o login feito à mão) antes de sair; só depois mata o que sobrou
+            var filhos = processoChrome.descendants().toList();
+            processoChrome.destroy();
+            try {
+                if (!processoChrome.waitFor(10, java.util.concurrent.TimeUnit.SECONDS)) processoChrome.destroyForcibly();
+            } catch (InterruptedException e) {
+                processoChrome.destroyForcibly();
+                Thread.currentThread().interrupt();
+            }
+            filhos.forEach(ProcessHandle::destroyForcibly);
+            processoChrome = null;
         }
     }
 }

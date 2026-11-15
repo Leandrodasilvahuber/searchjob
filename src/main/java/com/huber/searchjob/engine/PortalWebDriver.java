@@ -66,6 +66,91 @@ public abstract class PortalWebDriver implements PortalDriver {
         return false;
     }
 
+    /**
+     * Abre a área logada e confere se o navegador ficou nela (endereço começando por {@code prefixoLogado}). Com o
+     * desafio do Cloudflare ("não sou um robô") na frente, não dá para saber: devolve false para o Orquestrador abrir o
+     * login e chamar você com o motivo CAPTCHA. A página do desafio mantém a URL e antes contava como "logado".
+     */
+    protected Boolean logadoPassandoDesafio(String prefixoLogado) {
+        try {
+            WebDriver d = navegador.driver();
+            abrirComPrazo(d, paginaLogada());
+            if (!esperarDesafioPassar(d)) return false;
+            for (int i = 0; i < 5; i++) {
+                pausa(1000);
+                if (!String.valueOf(d.getCurrentUrl()).startsWith(prefixoLogado)) return false;
+            }
+            return !desafio(d);
+        } catch (org.openqa.selenium.WebDriverException e) {
+            return null;
+        }
+    }
+
+    /** Abre a tela de login com prazo curto de carregamento (a página do desafio pode nunca terminar de carregar). */
+    protected boolean abrirLoginPassandoDesafio() {
+        if (paginaLogin() == null) return false;
+        try {
+            abrirComPrazo(navegador.driver(), paginaLogin());
+            pausa(3000);
+            return true;
+        } catch (org.openqa.selenium.WebDriverException e) {
+            return false;
+        }
+    }
+
+    /** Página com o desafio do Cloudflare/"não sou um robô" na frente (o checkbox fica num iframe, fora do texto). */
+    protected static boolean desafio(WebDriver d) {
+        try {
+            if (!d.findElements(By.cssSelector("iframe[src*='challenges.cloudflare.com'], .cf-turnstile, #challenge-form, "
+                    + "#challenge-running, iframe[src*='recaptcha'], iframe[src*='hcaptcha'], iframe[title*='challenge' i]")).isEmpty())
+                return true;
+            String titulo = Texto.normalizar(d.getTitle());
+            if (titulo.contains("just a moment") || titulo.contains("um momento") || titulo.contains("attention required"))
+                return true;
+            return textoDeDesafio(Texto.normalizar(d.findElement(By.tagName("body")).getText()));
+        } catch (org.openqa.selenium.WebDriverException e) {
+            return false;
+        }
+    }
+
+    static boolean textoDeDesafio(String corpo) {
+        for (String s : new String[] {"captcha", "security check", "just a moment", "verify you are human",
+                "nao sou um robo", "confirme que voce e humano", "verifique se voce e humano", "verifique que voce e humano",
+                "verificacao de seguranca", "verificando se voce e humano", "additional verification required"})
+            if (corpo.contains(s)) return true;
+        return false;
+    }
+
+    /** O desafio do Cloudflare costuma passar sozinho em alguns segundos: espera até 15 s antes de chamar você. */
+    protected static boolean esperarDesafioPassar(WebDriver d) {
+        for (int i = 0; i < 15 && desafio(d); i++) pausa(1000);
+        return !desafio(d);
+    }
+
+    /** Desafio que não passou sozinho no meio da candidatura: para e chama você. */
+    protected Optional<Desfecho> desafioNaCandidatura(WebDriver d) {
+        if (desafio(d) && !esperarDesafioPassar(d))
+            return Optional.of(new Desfecho(Status.PRECISA_USUARIO, "CAPTCHA/verificação em " + nome() + " (\"não sou um robô\")"));
+        return Optional.empty();
+    }
+
+    /**
+     * {@code get} com prazo curto: a página do desafio pode nunca terminar de carregar e o padrão do Selenium (300 s)
+     * travava a sessão a cada conferência. Estourado o prazo, segue com o que carregou.
+     */
+    protected static void abrirComPrazo(WebDriver d, String url) {
+        var t = d.manage().timeouts();
+        java.time.Duration antes = t.getPageLoadTimeout();
+        t.pageLoadTimeout(java.time.Duration.ofSeconds(25));
+        try {
+            d.get(url);
+        } catch (org.openqa.selenium.TimeoutException e) {
+            // página ainda carregando (desafio/scripts): o que já está na tela é suficiente para conferir
+        } finally {
+            t.pageLoadTimeout(antes);
+        }
+    }
+
     protected Optional<Desfecho> casoEspecial(WebDriver d, String corpoNormalizado) {
         return Optional.empty();
     }

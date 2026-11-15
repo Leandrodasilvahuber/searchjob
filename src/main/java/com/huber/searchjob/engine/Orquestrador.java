@@ -42,8 +42,6 @@ public class Orquestrador {
     private volatile Chamado chamado;
     /** Motivo de a sessão ter parado sozinha (o painel mostra num alert); vazio se não houve. */
     private volatile String alerta = "";
-    /** A IA já caiu de vez nesta sessão (o alerta só abre na primeira vez). */
-    private volatile boolean iaJaFalhou;
     private final LinkedBlockingQueue<String> decisoes = new LinkedBlockingQueue<>();
 
     private volatile boolean rodando;
@@ -132,7 +130,10 @@ public class Orquestrador {
         chamado = c;
         // login/CAPTCHA/ação manual se resolvem na janela do Firefox: com o navegador oculto, ela aparece agora
         NavegadorFirefox janela = c.tipo().equals("PENDENCIA") ? null : navegador;
-        if (janela != null) janela.mostrar();
+        // Indeed: login e CAPTCHA vão num navegador comum, sem automação (o Cloudflare barra o do robô)
+        boolean manual = janela != null && c.tipo().equals("LOGIN") && FabricaDrivers.loginForaDoRobo(c.portal());
+        if (manual) janela.abrirLoginManual();
+        else if (janela != null) janela.mostrar();
         registrar("aguardando", (c.tipo().equals("LOGIN")
                 ? "não logado em " + c.portal() + ", aguardando você entrar" : "vaga aguardando intervenção: pendência em " + c.portal())
                 + " (" + c.motivo() + ")", c.tipo());
@@ -156,7 +157,8 @@ public class Orquestrador {
             return "pular";
         } finally {
             chamado = null;
-            if (janela != null) janela.esconder();
+            if (manual) janela.fecharLoginManual();
+            else if (janela != null) janela.esconder();
         }
     }
 
@@ -257,7 +259,6 @@ public class Orquestrador {
         puladas.set(0);
         erros.set(0);
         alerta = "";
-        iaJaFalhou = false;
         log.clear();
         thread = new Thread(() -> executar(full), "searchjob-sessao");
         thread.setDaemon(true);
@@ -296,6 +297,16 @@ public class Orquestrador {
     }
 
     private void executar(boolean full) {
+        // tudo depende da IA: sem resposta dela a busca nem começa
+        registrar("conferindo a IA…");
+        Optional<String> falha = ia.falhaAoResponder();
+        if (falha.isPresent()) {
+            alerta = "A IA não respondeu e a busca não foi iniciada. Confira os provedores em Portais e IA. (" + falha.get() + ")";
+            registrar("erro", "IA indisponível — busca não iniciada", falha.get());
+            aviso.chamarUsuario();
+            rodando = false;
+            return;
+        }
         NavegadorFirefox navegador = new NavegadorFirefox();
         navegador.ocultar(kv.booleano(KvRepo.CONFIG, "navegador_oculto", false));
         this.navegador = navegador;
@@ -377,7 +388,9 @@ public class Orquestrador {
             if (rodando) aviso.fim(); // não toca se o usuário parou a sessão
         } catch (Exception e) {
             // parar() interrompe a thread: o driver JDBC/Selenium reclama disso, mas não é falha
-            registrar(rodando ? "sessão interrompida: " + e.getMessage() : "sessão parada pelo usuário");
+            if (rodando) org.slf4j.LoggerFactory.getLogger(Orquestrador.class).error("sessão interrompida", e);
+            registrar(rodando ? "sessão interrompida: " + (e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName())
+                    : "sessão parada pelo usuário");
         } finally {
             drivers.forEach(PortalDriver::fechar);
             navegador.fechar();
@@ -419,8 +432,9 @@ public class Orquestrador {
         Vaga v = driver.detalhar(vaga);
         String rotulo = v.empresa() + " — " + v.cargo();
         registrar("encontrada", "vaga encontrada: " + rotulo, null);
-        // só recência e vaga em inglês são decididas por código; stack, local e tipo de vaga ficam com a IA
-        Optional<String> descarte = filtro.motivoIdioma(v).or(() -> filtro.motivoRecencia(v, LocalDate.now()));
+        // recência, vaga em inglês e local claro (presencial/híbrido fora de BA/MG) por código; o resto fica com a IA
+        Optional<String> descarte = filtro.motivoIdioma(v).or(() -> filtro.motivoRecencia(v, LocalDate.now()))
+                .or(() -> filtro.motivoLocal(v));
         if (descarte.isPresent()) {
             pular(v, rotulo, descarte.get());
             return;
@@ -454,8 +468,8 @@ public class Orquestrador {
             try {
                 d = driver.candidatar(v, cv.get(), kv.booleano(KvRepo.CONFIG, "dry_run", true), () -> rodando); // lê a cada tentativa: o checkbox vale na hora
             } catch (IaClient.IaIndisponivel e) {
-                iaFalhou(rotulo, e);
-                d = new PortalDriver.Desfecho(PortalDriver.Status.PULADA, "IA indisponível");
+                iaFalhou(rotulo, e); // para a sessão: a vaga fica pendente e entra de novo na próxima
+                d = new PortalDriver.Desfecho(PortalDriver.Status.ERRO, "IA indisponível");
             } catch (Exception e) {
                 d = new PortalDriver.Desfecho(PortalDriver.Status.ERRO, String.valueOf(e.getMessage()));
                 // Firefox travado/morto (timeout de comando): fecha para a próxima vaga abrir um navegador novo
@@ -556,28 +570,29 @@ public class Orquestrador {
     }
 
     /**
-     * Pede à IA a avaliação da vaga (as tentativas e o fallback ficam no IaClient). Sem resposta, pula a vaga sem gravá-la
-     * e devolve null; a sessão segue para a próxima.
+     * Pede à IA a avaliação da vaga (as tentativas e o fallback ficam no IaClient). Devolve null sem gravar a vaga, que
+     * entra de novo na próxima sessão: IA fora do ar para a busca; resposta sem JSON válido pula só esta vaga.
      */
     private JsonNode avaliar(Vaga v, String rotulo) {
         try {
             return ia.conversarJson(AVALIA_SYSTEM, avaliaPedido(v));
+        } catch (IaClient.IaIndisponivel e) {
+            iaFalhou(rotulo, e);
+            return null;
         } catch (RuntimeException e) {
             if (!rodando) return null; // parado pelo usuário
-            iaFalhou(rotulo, e);
             puladas.incrementAndGet();
-            registrar("pulada", "vaga pulada: " + rotulo + " (IA indisponível)", e.getMessage());
+            registrar("pulada", "vaga pulada: " + rotulo + " (a IA não devolveu uma avaliação válida)", e.getMessage());
             return null;
         }
     }
 
-    /** Todas as IAs falharam: na primeira vez da sessão abre o alerta no painel e bipa; depois só registra no log. */
+    /** Todas as IAs falharam: para a busca, abre o alerta no painel e bipa. */
     private void iaFalhou(String rotulo, RuntimeException e) {
-        if (!rodando || iaJaFalhou) return;
-        iaJaFalhou = true;
-        alerta = "A IA não respondeu (OpenRouter e Z.ai falharam) na vaga " + rotulo
-                + ". A vaga foi pulada e a busca segue; se continuar falhando, confira as chaves em Config.";
-        registrar("erro", "IA indisponível", e.getMessage());
+        if (!rodando) return; // parado pelo usuário
+        rodando = false;
+        alerta = "A IA parou de responder na vaga " + rotulo + " e a busca foi parada. Confira os provedores em Portais e IA.";
+        registrar("erro", "IA indisponível — busca parada", e.getMessage());
         aviso.chamarUsuario();
     }
 
@@ -593,7 +608,8 @@ public class Orquestrador {
             Você avalia se uma vaga combina com o candidato. Responda SOMENTE com JSON:
             {"candidatar": true|false, "cv": "nome exato de um dos CVs ou vazio", "motivo": "curto"}.
             Pule vagas que exigem inglês falado/reuniões em inglês, stack principal fora do perfil, estágio ou fora do Brasil.
-            Local e modalidade (remoto, híbrido ou presencial, em qualquer cidade do Brasil) NUNCA são motivo para pular: o candidato aceita todos.
+            Local e modalidade: o candidato mora em Salvador/BA. Remoto, de qualquer cidade do Brasil, serve. Presencial só
+            em Salvador e região; híbrido em Salvador e região ou em Minas Gerais. Fora disso, pule.
             """;
 
     private String avaliaPedido(Vaga v) {

@@ -20,7 +20,7 @@ public class CvContexto {
         this.situacoes = situacoes;
     }
 
-    /** Usa o CV de Sistemas Distribuídos/NodeJS como base: texto completo do primeiro CV com texto. */
+    /** Texto completo do primeiro CV com texto (hoje há um só: Leandro_Huber_CV, a fonte de verdade). */
     public String textoCvs() {
         return cvs.todos().stream().filter(c -> c.textoExtraido() != null && !c.textoExtraido().isBlank())
                 .map(c -> "### " + c.nome() + "\n" + c.textoExtraido())
@@ -50,6 +50,8 @@ public class CvContexto {
     public String respostasSalvas(String pergunta, int max) {
         return situacoes.ativas().stream()
                 .filter(s -> !"personalizada".equals(s.tipo())) // instrução para a IA, não é resposta
+                // só as que você deu ou confirmou: as da própria IA puxavam valores antigos errados (Java 8 anos sem emprego em Java)
+                .filter(s -> !"ia".equals(s.origem()))
                 .filter(s -> !sensivel(s.padraoPergunta()) && !CPF.matcher(String.valueOf(s.promptOuResposta())).find())
                 .sorted(java.util.Comparator.comparingDouble((Situacao s) -> -Texto.similaridade(pergunta, s.padraoPergunta())))
                 .limit(max)

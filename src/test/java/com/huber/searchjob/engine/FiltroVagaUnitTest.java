@@ -43,4 +43,31 @@ class FiltroVagaUnitTest {
         String pt = "Buscamos uma pessoa desenvolvedora para a nossa equipe, com experiência em React e Node para atuar na vaga.";
         assertTrue(filtro.motivoIdioma(vaga("Desenvolvedor Fullstack", pt, HOJE)).isEmpty());
     }
+
+    private static Vaga local(String local, String modalidade) {
+        return new Vaga("Gupy", "1", "Acme", "Dev Full Stack", "https://x", local, modalidade, HOJE, "");
+    }
+
+    @Test
+    void localPresencialSoNaBahiaEHibridoNaBahiaOuMg() {
+        assertTrue(filtro.motivoLocal(local("Porto Alegre Rio Grande do Sul Brasil", "on-site")).isPresent());
+        assertTrue(filtro.motivoLocal(local("Belo Horizonte, MG", "presencial")).isPresent());
+        assertTrue(filtro.motivoLocal(local("Salvador Bahia Brasil", "on-site")).isEmpty());
+        assertTrue(filtro.motivoLocal(local("Belo Horizonte, Minas Gerais, Brasil (Híbrido)", "")).isEmpty());
+        assertTrue(filtro.motivoLocal(local("Florianópolis - SC", "hybrid")).isPresent());
+        assertTrue(filtro.motivoLocal(local("Campo Grande, Mato Grosso do Sul", "hybrid")).isPresent());
+        assertTrue(filtro.motivoLocal(local("São Paulo, SP", "remote")).isEmpty());
+        // sem estado ou sem modalidade: quem decide é a IA
+        assertTrue(filtro.motivoLocal(local("Brasil", "on-site")).isEmpty());
+        assertTrue(filtro.motivoLocal(local("Curitiba, PR", "")).isEmpty());
+    }
+
+    @Test
+    void estadoPeloNomeMaisLongoOuSigla() {
+        assertEquals("ms", FiltroVaga.estado(" campo grande mato grosso do sul "));
+        assertEquals("mt", FiltroVaga.estado(" cuiaba mato grosso "));
+        assertEquals("rs", FiltroVaga.estado(" porto alegre rio grande do sul brasil "));
+        assertEquals("ba", FiltroVaga.estado(" salvador ba "));
+        assertEquals(null, FiltroVaga.estado(" brasil "));
+    }
 }

@@ -80,6 +80,27 @@ public class ProgramaThorDriver extends PortalWebDriver {
         return "https://programathor.com.br/users/sign_in";
     }
 
+    /** Deslogado, sai de /users/edit; com o "não sou um robô" na frente, chama você em vez de travar ou dar logado. */
+    @Override
+    public Boolean logado() {
+        return logadoPassandoDesafio("https://programathor.com.br/users/edit");
+    }
+
+    @Override
+    public boolean abrirLogin() {
+        return abrirLoginPassandoDesafio();
+    }
+
+    @Override
+    public boolean pedeCaptcha() {
+        return desafio(navegador.driver()) || super.pedeCaptcha();
+    }
+
+    @Override
+    protected java.util.Optional<Desfecho> casoEspecial(org.openqa.selenium.WebDriver d, String corpo) {
+        return desafioNaCandidatura(d);
+    }
+
     @Override
     protected String[] textosBloqueio() {
         // ex.: "Você não pode se candidatar: esta vaga requer habilidade(s) que você não possui."

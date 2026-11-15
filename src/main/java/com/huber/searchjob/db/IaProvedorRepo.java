@@ -108,7 +108,7 @@ public class IaProvedorRepo {
                 "openai/gpt-oss-20b,mistralai/mistral-nemo,qwen/qwen3.7-flash,nvidia/nemotron-3-super-120b-a12b:free",
                 0, true, 3500, 180, 10);
         importar(kv, "zai", "Z.ai", "https://api.z.ai/api/paas/v4/chat/completions", zaiChave, "glm-4.5-flash",
-                1, kv.booleano(KvRepo.CONFIG, "fallback_zai", true), 2000, 300, 1);
+                1, kv.booleano(KvRepo.CONFIG, "fallback_zai", true), 2000, 300, 5);
         importar(kv, "xai", "xAI", "https://api.x.ai/v1/chat/completions", "", "", 2, true, 1000, 180, 1);
         kv.remover(KvRepo.CONFIG, "fallback_zai");
     }

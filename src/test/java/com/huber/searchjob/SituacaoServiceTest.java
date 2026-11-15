@@ -39,12 +39,27 @@ class SituacaoServiceTest extends BaseIT {
     }
 
     @Test
-    void aplicaSituacaoSalvaSemChamarIa() {
+    void respostaSalvaNaoPulaAIa() throws Exception {
         repo.inserir("Gupy", "pergunta", "Você possui CNH?", Texto.hash("Você possui CNH?"), "Sim, categoria AB",
                 "usuario", SituacaoRepo.ATIVA, "");
-        Resultado r = service.resolver("Gupy", "voce possui cnh", "", () -> true);
+        when(ia.conversarJson(any(), any())).thenReturn(JSON.readTree("{\"resolvido\":true,\"resposta\":\"Sim, AB\"}"));
+        Resultado r = service.resolver("Gupy", "Você possui CNH?", "", () -> true);
+        assertEquals(Tipo.APLICADA, r.tipo());
+        assertEquals("Sim, AB", r.resposta(), "vale a resposta da IA");
+        org.mockito.Mockito.verify(ia).conversarJson(any(), any());
+        assertEquals("Sim, categoria AB", repo.porId(r.situacaoId()).orElseThrow().promptOuResposta(),
+                "a sua resposta salva não é sobrescrita");
+    }
+
+    @Test
+    void iaSemDadoUsaASuaRespostaDePendencias() throws Exception {
+        repo.inserir("Gupy", "pergunta", "Você possui CNH?", Texto.hash("Você possui CNH?"), "Sim, categoria AB",
+                "usuario", SituacaoRepo.ATIVA, "");
+        when(ia.conversarJson(any(), any())).thenReturn(JSON.readTree("{\"resolvido\":false,\"resposta\":\"\"}"));
+        Resultado r = service.resolver("Gupy", "Você possui CNH?", "", () -> true);
         assertEquals(Tipo.APLICADA, r.tipo());
         assertEquals("Sim, categoria AB", r.resposta());
+        org.mockito.Mockito.verify(ia).conversarJson(any(), any());
     }
 
     @Test
@@ -57,8 +72,13 @@ class SituacaoServiceTest extends BaseIT {
         assertEquals("ia", repo.porId(r.situacaoId()).orElseThrow().origem());
         assertEquals(SituacaoRepo.ATIVA, repo.porId(r.situacaoId()).orElseThrow().status());
         assertTrue(repo.porStatus(SituacaoRepo.PENDENTE_CONFIRMACAO).isEmpty());
-        // a vaga seguinte reaproveita a regra, sem nova chamada à IA
-        assertEquals("15 anos", service.resolver("Gupy", "Anos de experiência com Docker?", "", () -> true).resposta());
+        // a vaga seguinte pergunta de novo à IA e atualiza a mesma regra, sem duplicar
+        when(ia.conversarJson(any(), any())).thenReturn(JSON.readTree("{\"resolvido\":true,\"resposta\":\"5\"}"));
+        Resultado r2 = service.resolver("Gupy", "Anos de experiência com Docker?", "", () -> true);
+        assertEquals("5", r2.resposta());
+        assertEquals(r.situacaoId(), r2.situacaoId());
+        assertEquals("5", repo.porId(r.situacaoId()).orElseThrow().promptOuResposta());
+        org.mockito.Mockito.verify(ia, org.mockito.Mockito.times(2)).conversarJson(any(), any());
     }
 
     @Test
@@ -108,12 +128,13 @@ class SituacaoServiceTest extends BaseIT {
         when(ia.configurado()).thenReturn(true);
         when(ia.conversar(any(), any())).thenReturn("Texto A", "Texto B");
         var cv = new com.huber.searchjob.db.Cv(1L, "Leandro_Huber_CV_NodeJS", "", "15 anos de experiência", "");
+        int antes = textos.recentes().size();
         Resultado a = service.resolver("Gupy", "Apresente-se para a vaga", "Acme — Dev Node", cv, true, () -> true);
         Resultado b = service.resolver("Gupy", "Apresente-se para a vaga", "Beta — Dev PHP", cv, true, () -> true);
         assertEquals(Tipo.APLICADA, a.tipo());
         assertEquals("Texto A", a.resposta());
         assertEquals("Texto B", b.resposta()); // não reaproveita o texto da vaga anterior
-        assertEquals(2, textos.recentes().size());
+        assertEquals(antes + 2, textos.recentes().size());
         assertTrue(repo.todas().stream().anyMatch(x -> "personalizada".equals(x.tipo())));
     }
 
@@ -126,7 +147,6 @@ class SituacaoServiceTest extends BaseIT {
 
     @Test
     void perguntaSemRespostaNaoDuplicaPendencia() throws Exception {
-        when(ia.configurado()).thenReturn(false);
         String pergunta = "Qual a cor favorita do gerente de contratação?";
         var f1 = CompletableFuture.supplyAsync(() -> service.resolver("Gupy", pergunta, "", () -> true));
         esperarStatus(SituacaoRepo.AGUARDANDO_USUARIO);
@@ -143,7 +163,6 @@ class SituacaoServiceTest extends BaseIT {
 
     @Test
     void naoInteragirNaoEsperaNemChamaUsuario() {
-        when(ia.configurado()).thenReturn(false);
         kv.put(KvRepo.CONFIG, "nao_interagir", "true");
         try {
             var r = service.resolver("Gupy", "Qual o time de futebol do diretor?", "", () -> true);
@@ -181,5 +200,38 @@ class SituacaoServiceTest extends BaseIT {
         assertTrue(SituacaoService.opcional("Telefone (opcional)"));
         assertTrue(SituacaoService.opcional("5. Caso você seja colaborador do GB, informe a sua matrícula."));
         assertFalse(SituacaoService.opcional("Qual a sua cidade? *"));
+    }
+
+    @Test
+    void textoComNomeDaEmpresaOuPalavraProibidaEReescritoUmaVez() {
+        when(ia.configurado()).thenReturn(true);
+        when(ia.conversar(any(), any())).thenReturn("Quero trabalhar na Acme porque domino Kafka.", "Trabalho com Kafka desde 2021.");
+        Resultado r = service.resolver("Gupy", "Por que você quer trabalhar conosco?", "VAGA: Acme — Dev Node (BH, híbrido)",
+                null, true, () -> true);
+        assertEquals("Trabalho com Kafka desde 2021.", r.resposta());
+        var pedidos = org.mockito.ArgumentCaptor.forClass(String.class);
+        org.mockito.Mockito.verify(ia, org.mockito.Mockito.times(2)).conversar(any(), pedidos.capture());
+        String refazer = pedidos.getAllValues().get(1);
+        assertTrue(refazer.contains("nome da empresa (Acme)"), refazer);
+        assertTrue(refazer.contains("\"domino\""), refazer);
+    }
+
+    @Test
+    void textoQueJaSegueAsRegrasNaoEReescrito() {
+        when(ia.configurado()).thenReturn(true);
+        when(ia.conversar(any(), any())).thenReturn("Trabalho com Kafka desde 2021.");
+        service.resolver("Gupy", "Fale um pouco sobre você", "VAGA: Acme — Dev Node", null, true, () -> true);
+        org.mockito.Mockito.verify(ia, org.mockito.Mockito.times(1)).conversar(any(), any());
+    }
+
+    @Test
+    void multiplaEscolhaMarcaOQueEstaNosConhecimentosForaDoCv() throws Exception {
+        kv.put(KvRepo.DADO, "conhecimentos_fora_do_cv", "Kubernetes: avançado. Terraform: 2 anos. .NET: sim.");
+        kv.put(KvRepo.PREF, "stack_proibida", ".net,csharp");
+        when(ia.conversarJson(any(), any())).thenReturn(JSON.readTree("{\"resolvido\":true,\"resposta\":\"Nenhuma\"}"));
+        String p = "(múltipla escolha: pode marcar várias; responda com as opções exatas separadas por \" | \") "
+                + "Quais você já usou? [opções: .NET | Flutter | Kubernetes | Nenhuma | Terraform]";
+        Resultado r = service.resolver("Gupy", p, "", () -> true);
+        assertEquals("Kubernetes | Terraform", r.resposta(), ".NET fica de fora por ser stack proibida; Nenhuma sai");
     }
 }
