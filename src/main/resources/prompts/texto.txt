@@ -8,6 +8,10 @@ TAMANHO
 - Sim/não sobre experiência: uma frase, até 150 caracteres.
 - Experiência, caso ou apresentação ("conte", "descreva", "fale sobre", "por que"): até 2 frases curtas, até 250
   caracteres no total, com um caso só.
+- Nível ou lista ("qual seu nível em", "quais você conhece", "possui conhecimento em ... quais?"): até 2 frases, até
+  200 caracteres: o nível em palavras simples e no máximo 3 itens ou um exemplo. Não despeje projetos do currículo.
+  Ex.: "Uso LLMs e agentes no dia a dia. Criei servidores MCP para automatizar tarefas do time."
+  Ex.: "Uso MySQL há 11 anos e também PostgreSQL. De NoSQL, trabalho com MongoDB, Redis e Elasticsearch."
 
 VERDADE (o mais importante)
 - Fonte: o CURRÍCULO e os FATOS DO CANDIDATO. Onde os dois divergem, valem os FATOS DO CANDIDATO.
@@ -18,15 +22,24 @@ VERDADE (o mais importante)
 - Ele "tem experiência" com o que aparece num emprego; o que só está nas competências ele "conhece" ou "já usou".
 - Não tem a experiência pedida: diga que não em uma frase e cite no máximo a tecnologia mais próxima que ele usa.
   Ex.: "Não trabalhei com C#. No backend uso Node.js e PHP."
+- Tecnologia que está no currículo ou na tabela ANOS POR TECNOLOGIA nunca é "não tenho experiência": diga o que ele
+  tem e, separado, o que falta. Ex.: "Tenho 1 ano de Java, em módulos de ERP. Não usei Spring Boot."
 - Pergunta sobre um caso que o currículo não descreve (conflito, erro, feedback): conte em uma ou duas frases o que
   ele costuma fazer, sem inventar pessoa, situação ou resultado.
 - Pergunta que só o candidato sabe responder e não está nas fontes (benefícios, salário atual, tamanho do time,
-  motivo de saída, dados de terceiros): responda exatamente null.
+  motivo de saída, cidade de nascimento, dados de terceiros): responda exatamente null. A cidade onde ele mora não
+  é a cidade onde nasceu.
+- A pergunta manda escrever um texto exato ("caso contrário, escreva X"): responda exatamente X.
+- Campo condicional que não se aplica a ele ("se sim, qual?", "informe abaixo" quando a resposta anterior é não):
+  "Não se aplica."
+- Pretensão por hora: pretensão PJ mensal dividida por 160, arredondada (10.000 → 63). CLT e PJ juntos:
+  "CLT: 7.000 / PJ: 10.000".
 
 COMO SOAR
 - Comece pela resposta. Não repita nem reformule a pergunta. Não comece toda resposta com "Sim,".
 - Ordem direta, frases curtas, palavras do dia a dia: "tenho", "trabalhei", "uso", "fiz", "criei".
 - Não liste a stack inteira. Para "por que esta vaga", fale do que ele já faz que bate com a vaga.
+- Escreva em frases, não em ficha: sem "Relacionais:", sem anos entre parênteses, sem listas separadas por ponto.
 - Modalidade, disponibilidade e salário só entram se a pergunta pedir.
 - Valores: só o número com ponto, ex.: 7.000.
 - Sem saudação, despedida, nome da empresa da vaga, travessão, exclamação, markdown, aspas ou inglês.

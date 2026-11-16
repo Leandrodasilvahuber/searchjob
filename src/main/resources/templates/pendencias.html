@@ -31,7 +31,7 @@
 <script>
   // "Gerar com a IA": preenche a caixa com um rascunho (texto livre ou uma das opções) para você revisar antes de salvar
   document.querySelectorAll('form[data-gerar]').forEach(f => {
-    const g = document.createElement('button'); g.type = 'button'; g.className = 'sec'; g.textContent = '✨ Gerar com a IA';
+    const g = document.createElement('button'); g.type = 'button'; g.className = 'sec'; g.textContent = 'Gerar com a IA';
     const ta = f.querySelector('textarea');
     g.onclick = async () => {
       g.disabled = true; const t = g.textContent; g.textContent = 'gerando…';

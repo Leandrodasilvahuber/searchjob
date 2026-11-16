@@ -161,7 +161,9 @@ public class RespostasFixas {
         boolean pedeTempo = n.contains(" anos ") || n.contains(" quanto tempo ") || n.contains(" tempo de experiencia ");
         if (!pedeTempo || n.contains(" carreira ") || n.contains(" area ") || n.contains(" total ")) return Optional.empty();
         List<Tecnologia> citadas = tecnologias().stream()
-                .filter(t -> t.nomes().stream().anyMatch(nome -> Texto.contemPalavra(q, nome))).toList();
+                .filter(t -> t.nomes().stream().anyMatch(nome -> Texto.contemPalavra(q, nome)))
+                .sorted(java.util.Comparator.comparingInt(t -> posicao(q, t))) // na ordem em que a pergunta cita
+                .toList();
         if (citadas.isEmpty()) return Optional.empty();
         if (citadas.size() == 1) {
             int a = citadas.get(0).anos();
@@ -174,6 +176,18 @@ public class RespostasFixas {
         String sem = porNome.entrySet().stream().filter(e -> e.getValue() == 0).map(Map.Entry::getKey)
                 .collect(Collectors.joining(" e "));
         return Optional.of(lista + (lista.isEmpty() ? "" : ". ") + (sem.isEmpty() ? "" : sem + " só conheço o básico, sem uso no trabalho."));
+    }
+
+    /** Onde a tecnologia aparece primeiro na pergunta (qualquer um dos nomes). */
+    private static int posicao(String q, Tecnologia t) {
+        String n = Texto.normalizar(q);
+        int menor = Integer.MAX_VALUE;
+        for (String nome : t.nomes()) {
+            var m = java.util.regex.Pattern.compile("(?<![a-z0-9])" + java.util.regex.Pattern.quote(Texto.normalizar(nome))
+                    + "(?![a-z0-9])").matcher(n);
+            if (m.find()) menor = Math.min(menor, m.start());
+        }
+        return menor;
     }
 
     static String anosPorExtenso(int anos) {

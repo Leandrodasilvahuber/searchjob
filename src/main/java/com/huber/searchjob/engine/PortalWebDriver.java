@@ -433,7 +433,7 @@ public abstract class PortalWebDriver implements PortalDriver {
     }
 
     private Desfecho preencherCampos(WebDriver d, String contexto, Cv cv, BooleanSupplier continuar) {
-        for (WebElement el : d.findElements(By.cssSelector("input[type=text],input[type=number],input:not([type]),textarea"))) {
+        for (WebElement el : d.findElements(By.cssSelector("input[type=text],input[type=url],input[type=number],input:not([type]),textarea"))) {
             try {
                 if (!el.isDisplayed() || !el.isEnabled()) continue;
                 String atual = el.getAttribute("value");
@@ -474,6 +474,10 @@ public abstract class PortalWebDriver implements PortalDriver {
         return limite(campoNumerico(el), pergunta, String.valueOf(maxDoCampo(el)));
     }
 
+    /** Texto do limite de tamanho; {@link SituacaoService#limiteCurto} lê o número de volta por ele. */
+    static final String MAXIMO_ANTES = "no máximo ";
+    static final String MAXIMO_DEPOIS = " caracteres";
+
     static String limite(boolean numerico, String pergunta, String maxlength) {
         StringBuilder sb = new StringBuilder();
         if (ehSalario(pergunta))
@@ -482,7 +486,8 @@ public abstract class PortalWebDriver implements PortalDriver {
             sb.append("campo numérico: responda APENAS o número (anos: ex.: 5), sem a palavra anos, sem texto, unidade ou pontuação extra.");
         int max = maxlength(maxlength);
         if (max > 0 && sb.length() == 0)
-            sb.append("no máximo ").append(max).append(" caracteres (contando espaços); escreva já neste tamanho, sem cortar frase no meio.");
+            sb.append(MAXIMO_ANTES).append(max).append(MAXIMO_DEPOIS)
+                    .append(" (contando espaços); escreva já neste tamanho, sem cortar frase no meio.");
         return sb.length() == 0 ? null : sb.toString();
     }
 
@@ -540,7 +545,21 @@ public abstract class PortalWebDriver implements PortalDriver {
      */
     static String ajustar(WebElement el, String pergunta, String resposta) {
         int max = maxDoCampo(el);
-        return ajustar(campoNumerico(el), pergunta, resposta, max > 0 ? String.valueOf(max) : null);
+        boolean numerico = campoNumerico(el);
+        String r = ajustar(numerico, pergunta, resposta, max > 0 ? String.valueOf(max) : null);
+        if (numerico) return r;
+        // caixa de texto, ou campo com mínimo de caracteres (Catho: minlength=3 recusa "63"): número com unidade,
+        // como uma pessoa escreve ("R$ 63 por hora", "10 anos")
+        if ("textarea".equalsIgnoreCase(el.getTagName()) || r.length() < minDoCampo(el)) r = SituacaoService.comUnidade(pergunta, r);
+        return r;
+    }
+
+    private static int minDoCampo(WebElement el) {
+        try {
+            return Integer.parseInt(String.valueOf(el.getAttribute("minlength")).trim());
+        } catch (RuntimeException e) {
+            return 0;
+        }
     }
 
     static String ajustar(boolean numerico, String pergunta, String resposta, String maxlength) {

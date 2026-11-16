@@ -46,9 +46,19 @@ public final class LoginAutomatico {
 
     /** Clica em "Entrar com LinkedIn" se a tela oferece (Sólides); true se clicou. */
     public static boolean entrarComLinkedin(WebDriver d) {
+        JavascriptExecutor js = (JavascriptExecutor) d;
+        // o botão "LinkedIn" fica abaixo do formulário (Gupy: "Ou entrar com"): rola a tela até o fim antes de procurar
+        js.executeScript("window.scrollTo(0, document.body.scrollHeight)");
+        dormir(1000);
         WebElement b = botaoSocial(d, "linkedin");
         if (b == null) return false;
-        ((JavascriptExecutor) d).executeScript("arguments[0].click()", b);
+        js.executeScript("arguments[0].scrollIntoView({block:'center'})", b);
+        dormir(500);
+        try {
+            b.click(); // clique nativo: o botão social às vezes ignora o clique sintético
+        } catch (WebDriverException e) {
+            js.executeScript("arguments[0].click()", b); // coberto pelo banner de cookies: clique por JS
+        }
         dormir(6000);
         return true;
     }

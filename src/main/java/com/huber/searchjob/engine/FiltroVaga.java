@@ -41,6 +41,18 @@ public class FiltroVaga {
         return s == null ? "" : s;
     }
 
+    /**
+     * Título com um termo de {@code excluir_titulos} (estágio, júnior, jovem aprendiz...), como palavra inteira:
+     * antes a preferência só era semeada e cada uma dessas vagas gastava uma avaliação da IA.
+     */
+    public Optional<String> motivoTitulo(Vaga v) {
+        for (String termo : kv.get(KvRepo.PREF, "excluir_titulos", "").split(",")) {
+            String t = termo.trim();
+            if (!t.isEmpty() && Texto.contemPalavra(nvl(v.cargo()), t)) return Optional.of("título excluído (" + t + ")");
+        }
+        return Optional.empty();
+    }
+
     /** Vaga escrita em inglês é sempre descartada. */
     public Optional<String> motivoIdioma(Vaga v) {
         return Texto.emIngles(v.cargo() + " " + v.descricao()) ? Optional.of("vaga em inglês") : Optional.empty();

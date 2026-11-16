@@ -16,7 +16,7 @@ import java.util.regex.Pattern;
 final class ConferenciaTexto {
     private ConferenciaTexto() {}
 
-    static final List<String> PROIBIDAS = List.of("possuo", "atuo", "atuando", "atuacao", "domino", "no entanto",
+    static final List<String> PROIBIDAS = List.of("possuo", "atuo", "atuei", "atuando", "atuacao", "domino", "no entanto",
             "alem disso", "agregar valor", "apaixonado", "dinamico", "solida", "robusto", "alta escala", "desafio",
             "expertise", "focado", "contribui significativamente", "sinergia", "proatividade");
     static final int TAMANHO_MAXIMO = 300;

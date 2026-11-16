@@ -3,6 +3,7 @@ package com.huber.searchjob.engine;
 import com.huber.searchjob.db.KvRepo;
 import java.util.Arrays;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -49,7 +50,8 @@ public final class Localidade {
     }
 
     public static Localidade de(KvRepo kv) {
-        return new Localidade(kv.get(KvRepo.PREF, PRESENCIAL, PRESENCIAL_PADRAO), kv.get(KvRepo.PREF, HIBRIDO, HIBRIDO_PADRAO));
+        return new Localidade(Objects.requireNonNullElse(kv.get(KvRepo.PREF, PRESENCIAL, PRESENCIAL_PADRAO), PRESENCIAL_PADRAO),
+                Objects.requireNonNullElse(kv.get(KvRepo.PREF, HIBRIDO, HIBRIDO_PADRAO), HIBRIDO_PADRAO));
     }
 
     private static Set<String> siglas(String lista) {
@@ -66,7 +68,10 @@ public final class Localidade {
         String n = " " + Texto.normalizar(texto) + " ";
         String achado = null;
         int tam = 0;
+        boolean para = texto != null && texto.toLowerCase(java.util.Locale.ROOT).contains("pará");
         for (var e : NOMES.entrySet()) {
+            // "para" sem acento é a preposição: o Pará só vale escrito "Pará" (ou com a sigla)
+            if (e.getKey().equals("para") && !para) continue;
             // "mato grosso do sul" antes de "mato grosso", "rio grande do sul" antes de "rio"
             if (e.getKey().length() > tam && n.contains(" " + e.getKey() + " ")) {
                 achado = e.getValue();

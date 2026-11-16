@@ -71,7 +71,7 @@ class SituacaoServiceTest extends BaseIT {
     void iaResolveVirandoRegraSemPedirConfirmacao() throws Exception {
         when(ia.configurado()).thenReturn(true);
         when(ia.conversarJson(any(), any())).thenReturn(JSON.readTree("{\"resolvido\":true,\"resposta\":\"15 anos\"}"));
-        Resultado r = service.resolver("Gupy", "Anos de experiência com Docker?", "", () -> true);
+        Resultado r = service.resolver("Gupy", "Anos de experiência com Kubernetes?", "", () -> true);
         assertEquals(Tipo.APLICADA, r.tipo()); // sem esperar o usuário
         assertEquals("15 anos", r.resposta());
         assertEquals("ia", repo.porId(r.situacaoId()).orElseThrow().origem());
@@ -79,7 +79,7 @@ class SituacaoServiceTest extends BaseIT {
         assertTrue(repo.porStatus(SituacaoRepo.PENDENTE_CONFIRMACAO).isEmpty());
         // a vaga seguinte pergunta de novo à IA e atualiza a mesma regra, sem duplicar
         when(ia.conversarJson(any(), any())).thenReturn(JSON.readTree("{\"resolvido\":true,\"resposta\":\"5\"}"));
-        Resultado r2 = service.resolver("Gupy", "Anos de experiência com Docker?", "", () -> true);
+        Resultado r2 = service.resolver("Gupy", "Anos de experiência com Kubernetes?", "", () -> true);
         assertEquals("5", r2.resposta());
         assertEquals(r.situacaoId(), r2.situacaoId());
         assertEquals("5", repo.porId(r.situacaoId()).orElseThrow().promptOuResposta());

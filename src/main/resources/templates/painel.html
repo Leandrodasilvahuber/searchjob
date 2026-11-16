@@ -5,7 +5,7 @@
 <nav th:replace="~{layout :: menu(${pagina})}"></nav>
 <main>
   <h1>Painel</h1>
-  <div id="impedimento" class="card chamando" hidden>
+  <div id="impedimento" class="card chamando fixo" hidden>
     <b id="imp-titulo"></b>
     <p id="imp-texto" class="mut"></p>
     <div class="row">
@@ -13,10 +13,10 @@
       <button id="imp-pular" class="del">Pular</button>
       <a id="imp-abrir" th:href="@{/pendencias}" hidden>Abrir pendências</a>
     </div>
-    <p class="mut" style="margin:6px 0 0">O bip repete até você clicar em Resolvido ou Pular.</p>
+    <p class="mut" style="margin:6px 0 0">O aviso sonoro repete até o chamado ser resolvido ou pulado.</p>
   </div>
   <div id="chamando" class="card chamando" th:if="${pendencias > 0}">
-    🔔 Preciso de você: <b th:text="${pendencias}">1</b> pendência(s) —
+    Preciso de você: <b th:text="${pendencias}">1</b> pendência(s) —
     <a th:href="@{/pendencias}">abrir pendências</a>
   </div>
   <div id="hero" class="card hero" th:classappend="${estado.rodando} ? 'on'">
@@ -35,14 +35,14 @@
         </svg>
         <span class="zz">z<small>z</small></span>
       </div></div>
-      <span class="empresa">🏢</span>
+      <svg class="empresa" viewBox="0 0 40 48" width="40" height="48"><path d="M6 46V6h20v40M26 20h8v26M2 46h36"/><path d="M12 14h3M19 14h3M12 22h3M19 22h3M12 30h3M19 30h3"/></svg>
     </div>
     <div class="row">
       <form id="f-iniciar" th:action="@{/iniciar}" method="post" th:hidden="${estado.rodando}" onsubmit="return iaOk()"><button>▶ Iniciar busca</button></form>
       <form id="f-full" th:action="@{/iniciar-full}" method="post" th:hidden="${estado.rodando}" onsubmit="return iaOk()"
             title="Todos os portais, incluindo as vagas com candidatura no site da empresa: a IA preenche até o fim e cria conta quando o site pede"><button>▶ Full search</button></form>
       <form id="f-parar" th:action="@{/parar}" method="post" th:hidden="${!estado.rodando}"><button class="del">■ Parar</button></form>
-      <button type="button" id="b-teste" class="sec">🧪 Testar textos</button>
+      <button type="button" id="b-teste" class="sec">Testar textos</button>
       <span class="tag" id="estado" th:text="${estado.rodando} ? 'rodando' : 'parado'">parado</span>
       <span class="mut" id="msg" th:text="${estado.mensagem}"></span>
     </div>
@@ -57,17 +57,17 @@
     </div>
   </div>
   <div class="stats" id="contadores">
-    <div class="stat"><span class="ico">🔎</span><b id="c-processadas" th:text="${estado.processadas}">0</b><small>processadas</small></div>
-    <div class="stat ok"><span class="ico">🚀</span><b id="c-enviadas" th:text="${estado.enviadas}">0</b><small>enviadas</small></div>
-    <div class="stat mutd"><span class="ico">⏭️</span><b id="c-puladas" th:text="${estado.puladas}">0</b><small>puladas</small></div>
-    <div class="stat bad"><span class="ico">🙈</span><b id="c-erros" th:text="${estado.erros}">0</b><small>erros</small></div>
+    <div class="stat"><small>Processadas</small><b id="c-processadas" th:text="${estado.processadas}">0</b></div>
+    <div class="stat ok"><small>Enviadas</small><b id="c-enviadas" th:text="${estado.enviadas}">0</b></div>
+    <div class="stat mutd"><small>Puladas</small><b id="c-puladas" th:text="${estado.puladas}">0</b></div>
+    <div class="stat bad"><small>Erros</small><b id="c-erros" th:text="${estado.erros}">0</b></div>
   </div>
   <div class="grade">
-  <div class="card"><div class="row topo"><b>📝 Log</b> <button type="button" id="limpar-log" class="sec">🧹 Limpar log</button></div>
+  <div class="card"><div class="row topo"><b class="tit">Log</b> <button type="button" id="limpar-log" class="sec">Limpar log</button></div>
     <ul id="log" class="log"></ul>
   </div>
   <div class="card opcoes">
-    <b>🤖 Fallback da IA</b> <a class="mut" th:href="@{/portais#ia}">configurar</a>
+    <b class="tit">Fallback da IA</b> <a class="mut" th:href="@{/portais#ia}">configurar</a>
     <p class="mut">Tentados nesta ordem; sem chave ou desativado fica de fora.</p>
     <form th:each="v : ${provedores}" th:action="@{/ia/{id}/ativo(id=${v.id})}" method="post" class="row">
       <span th:text="${v.nome}">OpenRouter</span>
@@ -77,7 +77,7 @@
       <button th:if="${v.temChave}" th:classappend="${v.ativo} ? 'del'" th:text="${v.ativo} ? 'Desativar' : 'Ativar'">Desativar</button>
     </form>
     <hr>
-    <b>🎛️ Opções</b>
+    <b class="tit">Opções</b>
     <form th:action="@{/dryrun}" method="post">
       <label class="chave"><input type="checkbox" class="sw" th:checked="${dryRun}" onchange="document.getElementById('dr').value=this.checked; this.form.submit()">
         <span><b>Dry-run</b><small>preenche mas não envia</small></span></label>
@@ -97,7 +97,7 @@
   </div>
   <div id="sem-ia" class="modal" hidden>
     <div class="caixa">
-      <h2>🤖 Aviso da IA</h2>
+      <h2>Aviso da IA</h2>
       <p id="sem-ia-texto"></p>
       <button id="sem-ia-fechar">Fechar</button>
     </div>
@@ -105,11 +105,11 @@
   <div id="teste" class="modal" hidden>
     <div class="caixa teste">
       <div class="t-topo">
-        <h2>🧪 Testar textos da IA</h2>
+        <h2>Testar textos da IA</h2>
         <p class="mut">As 10 perguntas mais comuns nas vagas, respondidas com o mesmo pedido da busca, só pelo modelo escolhido
           (sem fallback, sem atalho das respostas salvas e sem gravar nada).</p>
         <div class="row" id="t-modelos"></div>
-        <div class="row"><button type="button" id="t-limpar" class="sec">🧹 Limpar</button>
+        <div class="row"><button type="button" id="t-limpar" class="sec">Limpar</button>
           <button type="button" id="t-fechar" class="sec">Fechar</button><span class="mut" id="t-status"></span></div>
       </div>
       <details><summary class="mut">Vaga usada no teste (editável)</summary><textarea id="t-vaga" rows="6"></textarea></details>
@@ -127,22 +127,21 @@
   </div>
 </main>
 <style>
-  .hero .pista { position:relative; height:96px; margin:-4px 0 10px; border-radius:12px; overflow:hidden;
-                 background:linear-gradient(to bottom, color-mix(in srgb, var(--ac) 9%, transparent), transparent 85%); }
-  .hero .pista::after { content:''; position:absolute; left:12px; right:12px; bottom:10px; border-bottom:2px dashed var(--bd); }
-  .hero .empresa { position:absolute; right:16px; bottom:8px; font-size:40px; line-height:1; opacity:.45; transition:opacity .3s; }
-  .hero.on .empresa { opacity:1; }
+  .hero .pista { position:relative; height:92px; margin:-4px 0 12px; border-radius:8px; overflow:hidden; background:var(--sub); }
+  .hero .pista::after { content:''; position:absolute; left:12px; right:12px; bottom:10px; border-bottom:1px solid var(--bd2); }
+  .hero .empresa { position:absolute; right:18px; bottom:10px; fill:none; stroke:var(--bd2); stroke-width:2; stroke-linecap:round; stroke-linejoin:round; transition:stroke .3s; }
+  .hero.on .empresa { stroke:var(--ac); }
   .anda { position:absolute; bottom:10px; left:24px; }
   .pula { position:relative; }
   .cv { display:block; overflow:visible; }
-  .cv .folha { fill:var(--card); stroke:var(--ac); stroke-width:2.5; stroke-linejoin:round; }
-  .cv .dobra { fill:color-mix(in srgb, var(--ac) 25%, var(--card)); stroke:var(--ac); stroke-width:2.5; stroke-linejoin:round; }
+  .cv .folha { fill:var(--card); stroke:var(--ac); stroke-width:2; stroke-linejoin:round; }
+  .cv .dobra { fill:var(--ac-fraco); stroke:var(--ac); stroke-width:2; stroke-linejoin:round; }
   .cv .olhos { fill:var(--fg); } .cv .dorme { stroke:var(--fg); stroke-width:2.2; stroke-linecap:round; }
   .cv .boca { fill:none; stroke:var(--fg); stroke-width:2.2; stroke-linecap:round; }
-  .cv .bochecha { fill:#ff9db5; opacity:.7; }
+  .cv .bochecha { display:none; }
   .cv .linhas { stroke:var(--bd); stroke-width:3; stroke-linecap:round; }
-  .cv .perna { stroke:var(--ac); stroke-width:3.5; stroke-linecap:round; transform-box:fill-box; transform-origin:50% 0; }
-  .zz { position:absolute; left:46px; top:-6px; color:var(--mut); font-weight:800; font-size:16px; animation:zz 2.4s ease-in-out infinite; }
+  .cv .perna { stroke:var(--ac); stroke-width:3; stroke-linecap:round; transform-box:fill-box; transform-origin:50% 0; }
+  .zz { position:absolute; left:46px; top:-6px; color:var(--mut); font-weight:700; font-size:16px; animation:zz 2.4s ease-in-out infinite; }
   .zz small { font-size:11px; margin-left:2px; }
   .hero:not(.on) .cv .olhos { display:none; }
   .hero.on .cv .dorme, .hero.on .zz { display:none; }
@@ -155,50 +154,52 @@
   @keyframes passo { from { transform:rotate(-28deg); } to { transform:rotate(28deg); } }
   @keyframes zz { 0%,100% { transform:translateY(0); opacity:.4; } 50% { transform:translateY(-6px); opacity:1; } }
   @media (prefers-reduced-motion: reduce) { .hero .anda, .hero .pula, .hero .perna, .zz { animation:none !important; } }
-  #estado { color:var(--mut); } .hero.on #estado { color:var(--ok); border-color:var(--ok); }
+  #estado { color:var(--mut); } .hero.on #estado { color:var(--ok); border-color:#a6dcc6; background:#ecfdf5; }
+  #estado::before { content:''; display:inline-block; width:7px; height:7px; border-radius:50%; background:currentColor; margin-right:6px; vertical-align:1px; }
+  .tit { font-size:15px; font-weight:600; }
 
-  .stats { display:grid; grid-template-columns:repeat(4, 1fr); gap:12px; margin-bottom:14px; }
-  .stat { background:var(--card); border:1px solid var(--bd); border-radius:var(--r); box-shadow:var(--sombra); padding:12px 14px;
-          display:grid; grid-template-columns:auto 1fr; grid-template-rows:auto auto; column-gap:12px; align-items:center; }
-  .stat .ico { grid-row:1 / span 2; font-size:22px; width:44px; height:44px; display:grid; place-items:center; border-radius:14px;
-               background:color-mix(in srgb, var(--ac) 14%, transparent); }
-  .stat b { font-size:24px; font-weight:800; line-height:1.1; color:var(--ac); }
-  .stat small { color:var(--mut); font-weight:600; }
-  .stat.ok .ico { background:color-mix(in srgb, var(--ok) 14%, transparent); } .stat.ok b { color:var(--ok); }
-  .stat.mutd .ico { background:color-mix(in srgb, var(--mut) 14%, transparent); } .stat.mutd b { color:var(--mut); }
-  .stat.bad .ico { background:color-mix(in srgb, var(--bad) 14%, transparent); } .stat.bad b { color:var(--bad); }
+  .stats { display:grid; grid-template-columns:repeat(4, 1fr); gap:16px; margin-bottom:16px; }
+  .stat { background:var(--card); border:1px solid var(--bd); border-radius:var(--r); box-shadow:var(--sombra); padding:14px 18px;
+          display:flex; flex-direction:column; gap:2px; }
+  .stat small { color:var(--mut); font-weight:500; font-size:13px; }
+  .stat b { font-size:28px; font-weight:700; line-height:1.15; letter-spacing:-.02em; font-variant-numeric:tabular-nums; color:var(--fg); }
+  .stat.ok b { color:var(--ok); } .stat.mutd b { color:var(--mut); } .stat.bad b { color:var(--bad); }
 
-  .grade { display:grid; grid-template-columns:minmax(0, 1.7fr) minmax(0, 1fr); gap:14px; }
+  .grade { display:grid; grid-template-columns:minmax(0, 1.7fr) minmax(0, 1fr); gap:16px; }
   .grade > .card { margin-bottom:0; }
   .topo { justify-content:space-between; }
   .opcoes p { margin:2px 0 10px; font-size:14px; }
+  .opcoes form.row { padding:3px 0; } .opcoes form.row button { margin-left:auto; padding:3px 10px; font-size:13px; }
   .opcoes hr { border:0; border-top:1px solid var(--bd); margin:14px 0 10px; }
   .portais-busca { margin-top:10px; }
-  .pchip { display:inline-flex; gap:6px; align-items:center; padding:4px 10px; border:1px solid var(--mut); border-radius:999px; cursor:pointer; }
-  .pchip:has(input:checked) { border-color:var(--ac); }
+  .pchip { display:inline-flex; gap:6px; align-items:center; padding:3px 10px; border:1px solid var(--bd2); border-radius:7px; cursor:pointer; font-size:13.5px; }
+  .pchip:has(input:checked) { border-color:var(--ac); background:var(--ac-fraco); }
   .pchip:has(input:disabled) { opacity:.6; cursor:not-allowed; }
   .pchip input { padding:0; border:0; background:none; accent-color:var(--ac); }
   .chave { display:flex; gap:12px; align-items:center; padding:8px 0; cursor:pointer; }
   .chave span { display:flex; flex-direction:column; line-height:1.3; } .chave small { color:var(--mut); }
-  input.sw { appearance:none; flex:none; width:40px; height:24px; padding:0; border-radius:999px; background:var(--bd); border:0; position:relative; cursor:pointer; transition:background .2s; }
+  input.sw { appearance:none; flex:none; width:40px; height:24px; padding:0; border-radius:999px; background:var(--bd2); border:0; position:relative; cursor:pointer; transition:background .2s; }
   input.sw::before { content:''; position:absolute; top:3px; left:3px; width:18px; height:18px; border-radius:50%; background:#fff;
                      box-shadow:0 1px 3px rgb(0 0 0 / .25); transition:transform .2s; }
   input.sw:checked { background:var(--ac); } input.sw:checked::before { transform:translateX(16px); }
   @media (max-width:820px) { .grade { grid-template-columns:1fr; } .stats { grid-template-columns:repeat(2, 1fr); } }
-  .log { list-style:none; margin:10px 0 0; padding:0; height:360px; overflow-y:scroll; scrollbar-width:auto; scrollbar-color:var(--mut) var(--bd); font-size:14px; }
-  .log::-webkit-scrollbar { width:12px; } .log::-webkit-scrollbar-track { background:var(--bd); } .log::-webkit-scrollbar-thumb { background:var(--mut); border-radius:6px; }
-  .log li { padding:5px 8px; border-radius:8px; border-bottom:1px solid var(--bd); display:flex; gap:8px; align-items:baseline; flex-wrap:wrap; }
-  .log:empty::before { content:'🌱 Nada por aqui ainda. Clique em Iniciar busca e o CV sai pra caçar vaga.'; display:block; text-align:center; color:var(--mut); padding:60px 16px; }
-  .log li:hover { background:color-mix(in srgb, var(--ac) 6%, transparent); }
+  .log { list-style:none; margin:12px 0 0; padding:0; height:360px; overflow-y:scroll; scrollbar-width:thin; scrollbar-color:var(--bd2) transparent; font-size:13.5px;
+         border:1px solid var(--bd); border-radius:8px; }
+  .log li { padding:6px 10px; border-bottom:1px solid var(--bd); display:flex; gap:10px; align-items:baseline; flex-wrap:wrap; }
+  .log li:last-child { border-bottom:0; }
+  .log:empty::before { content:'Nada por aqui ainda. Clique em Iniciar busca para começar.'; display:block; text-align:center; color:var(--mut); padding:60px 16px; }
+  .log li:hover { background:var(--sub); }
+  .log li > span:nth-child(2)::before { content:''; display:inline-block; width:6px; height:6px; border-radius:50%; background:var(--bd2); margin-right:8px; vertical-align:2px; }
+  .log .t-enviada::before, .log .t-erro::before, .log .t-aguardando::before { background:currentColor !important; }
   .log .h { color:var(--mut); font-size:12px; font-variant-numeric:tabular-nums; }
   .log .t-enviada { color:var(--ok); } .log .t-erro { color:var(--bad); } .log .t-aguardando { color:var(--warn); font-weight:600; }
   .log .t-pulada { color:var(--mut); }
   .log button { padding:1px 8px; font-size:12px; }
-  .modal { position:fixed; inset:0; z-index:50; background:rgba(0,0,0,.55); display:flex; align-items:center; justify-content:center; }
+  .modal { position:fixed; inset:0; z-index:50; background:rgb(16 24 40 / .45); display:flex; align-items:center; justify-content:center; }
   .modal[hidden] { display:none; }
-  .modal .caixa { background:var(--card); border:2px solid var(--bad); border-radius:var(--r); padding:20px; max-width:720px; width:calc(100% - 32px); max-height:85vh; overflow:auto; }
-  .modal h2 { margin:0 0 8px; font-size:20px; }
-  .modal .caixa.teste { border-color:var(--ac); max-width:960px; padding-top:0; }
+  .modal .caixa { background:var(--card); border:1px solid var(--bd); border-top:3px solid var(--bad); border-radius:var(--r); box-shadow:0 20px 40px rgb(16 24 40 / .18); padding:20px; max-width:720px; width:calc(100% - 32px); max-height:85vh; overflow:auto; }
+  .modal h2 { margin:0 0 8px; font-size:18px; }
+  .modal .caixa.teste { border-top-color:var(--ac); max-width:960px; padding-top:0; }
   .t-topo { position:sticky; top:0; z-index:1; background:var(--card); padding:16px 0 10px; border-bottom:1px solid var(--bd); }
   .t-topo p { margin:0 0 10px; font-size:14px; } .t-topo .row + .row { margin-top:8px; }
   .t-q { padding:12px 0; border-bottom:1px solid var(--bd); }
@@ -229,11 +230,14 @@
     avisarSemIa('Nenhum portal marcado em "Buscar em": marque ao menos um. A busca não vai rodar.');
   }
   const $ = id => document.getElementById(id);
-  const ROTULO = { info:'', encontrada:'🔎', aberta:'📂', preenchida:'✍️', enviada:'✅', aguardando:'⏸️', pulada:'⏭️', erro:'❌' };
+  const ROTULO = { encontrada:'Encontrada', aberta:'Aberta', preenchida:'Preenchida', enviada:'Enviada', aguardando:'Aguardando', pulada:'Pulada', erro:'Erro' };
   let ultimoLog = [];
+  let chamadoAberto = false;
   let alertaVisto = '';
   try { alertaVisto = sessionStorage.getItem('alertaVisto') || ''; } catch (_) {}
-  const post = d => fetch('/chamado/' + d, { method: 'POST' });
+  const post = d => fetch('/chamado/' + d, { method: 'POST' })
+    .then(r => { if (!r.ok) throw new Error(r.status); })
+    .catch(() => alert('Não consegui enviar a resposta ao robô. Tente de novo.'));
   $('imp-resolvido').onclick = () => post('continuar');
   $('imp-pular').onclick = () => post('pular');
   $('limpar-log').onclick = async () => { await fetch('/limparlog', { method: 'POST' }); desenharLog([]); };
@@ -252,11 +256,18 @@
     for (const ev of log.slice().reverse()) {
       const li = document.createElement('li');
       const h = document.createElement('span'); h.className = 'h'; h.textContent = ev.hora; li.appendChild(h);
-      const t = document.createElement('span'); t.className = 't-' + ev.tipo; t.textContent = (ROTULO[ev.tipo] ? ROTULO[ev.tipo] + ' ' : '') + ev.texto; li.appendChild(t);
+      const t = document.createElement('span'); t.className = 't-' + ev.tipo; t.textContent = ev.texto; if (ROTULO[ev.tipo]) t.title = ROTULO[ev.tipo]; li.appendChild(t);
       if (ev.tipo === 'erro') {
         const b = document.createElement('button'); b.className = 'sec'; b.textContent = 'ver log'; b.onclick = () => abrirErro(ev); li.appendChild(b);
       } else if (ev.tipo === 'aguardando' && ev.detalhe === 'PENDENCIA') {
         const a = document.createElement('a'); a.href = '/pendencias'; a.textContent = 'resolver pendência'; li.appendChild(a);
+      } else if (ev.tipo === 'aguardando' && chamadoAberto && ev === log[0]) {
+        // o botão do cartão fica no topo; quem está lendo o log resolve daqui mesmo
+        const botoes = { Resolvido: 'continuar', Pular: 'pular' }; // sem colchete duplo: o Thymeleaf leria como expressão
+        for (const rot of Object.keys(botoes)) {
+          const b = document.createElement('button'); b.textContent = rot; if (rot === 'Pular') b.className = 'del';
+          b.onclick = () => post(botoes[rot]); li.appendChild(b);
+        }
       }
       ul.appendChild(li);
     }
@@ -267,7 +278,7 @@
     if (!c) return;
     const login = c.tipo === 'LOGIN';
     const pendencia = c.tipo === 'PENDENCIA';
-    $('imp-titulo').textContent = (login ? '🔐 Login necessário em ' : pendencia ? '📝 Pendência em ' : '✋ Ação manual em ') + c.portal;
+    $('imp-titulo').textContent = (login ? 'Login necessário em ' : pendencia ? 'Pendência em ' : 'Ação manual em ') + c.portal;
     $('imp-texto').textContent = (c.vaga ? c.vaga + ' — ' : '') + c.motivo
       + (login ? '. Faça login na janela do Firefox do robô e clique em Resolvido.' : '.');
     $('imp-pular').textContent = login ? 'Pular portal' : 'Pular vaga';
@@ -285,8 +296,11 @@
       $('msg').textContent = e.mensagem;
       $('hero').classList.toggle('on', e.rodando);
       for (const k of ['processadas', 'enviadas', 'puladas', 'erros']) $('c-' + k).textContent = e[k];
+      const novo = !!e.chamado && !chamadoAberto;
+      chamadoAberto = !!e.chamado;
       desenharLog(e.log);
       desenharImpedimento(e.chamado);
+      if (novo) $('impedimento').scrollIntoView({ behavior: 'smooth', block: 'start' });
       if (e.alerta && e.alerta !== alertaVisto) {
         alertaVisto = e.alerta;
         try { sessionStorage.setItem('alertaVisto', e.alerta); } catch (_) {}

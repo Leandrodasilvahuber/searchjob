@@ -96,6 +96,51 @@ public class SituacaoService {
         return contemTermo(pergunta, SENSIVEL);
     }
 
+    /** Documento de outra pessoa ("RG da mãe", "CPF do dependente"): não é o do candidato. */
+    private static final Pattern DE_TERCEIRO = Pattern.compile(
+            "\\b(pai|mae|conjuge|esposa|marido|filho|filha|dependente|responsavel|parente|indicacao|indicou)\\b");
+
+    /** Pergunta é o número do RG / identidade do candidato (não a filiação nem outro documento). */
+    static boolean pedeRg(String pergunta) {
+        String t = " " + Texto.normalizar(pergunta == null ? "" : pergunta) + " ";
+        if (DE_TERCEIRO.matcher(t).find()) return false;
+        return t.contains(" rg ") || t.contains(" carteira de identidade ") || t.trim().equals("identidade");
+    }
+
+    private static final Pattern SO_NUMERO = Pattern.compile("^\\d{1,3}(\\.\\d{3})*(,\\d+)?$|^\\d+$");
+
+    /**
+     * Número sozinho numa caixa de texto vira frase com unidade ("10" → "10 anos", "63" → "R$ 63 por hora"): é como um
+     * humano escreve ali, e há portais (Catho) que recusam a caixa com menos de alguns caracteres.
+     */
+    static String comUnidade(String pergunta, String resposta) {
+        String r = resposta.trim();
+        if (!SO_NUMERO.matcher(r).matches()) return resposta;
+        String t = " " + Texto.normalizar(pergunta == null ? "" : pergunta) + " ";
+        boolean dinheiro = t.contains("salari") || t.contains("pretens") || t.contains("remunera") || t.contains("expectativa")
+                || t.contains(" valor ");
+        if (dinheiro && t.contains(" hora ")) return "R$ " + r + " por hora";
+        if (dinheiro) return "R$ " + r;
+        // só duração ("quantos anos", "anos de experiência", "há quanto tempo"); "ano de conclusão: 2015" fica como veio
+        boolean duracao = t.contains(" quantos ") || t.contains(" quanto tempo ") || t.contains(" anos de ")
+                || t.contains(" tempo de ") || t.contains(" meses de ");
+        if (!duracao || r.matches("(19|20)\\d{2}")) return resposta;
+        if (t.contains(" anos ") || t.contains(" ano ")) return r + ("1".equals(r) ? " ano" : " anos");
+        if (t.contains(" meses ") || t.contains(" mes ")) return r + ("1".equals(r) ? " mês" : " meses");
+        return resposta;
+    }
+
+    /** Pergunta é o número do CPF. */
+    static boolean pedeCpf(String pergunta) {
+        String p = pergunta == null ? "" : pergunta;
+        return Texto.contemPalavra(p, "cpf") && !DE_TERCEIRO.matcher(Texto.normalizar(p)).find();
+    }
+
+    /** Pergunta de RG ou CPF do candidato: a resposta é o documento dele e não vai para log. */
+    static boolean pedeDocumento(String pergunta) {
+        return pedeRg(pergunta) || pedeCpf(pergunta);
+    }
+
     public static boolean fatual(String pergunta) {
         String n = Texto.normalizar(pergunta);
         for (String k : FATUAIS) if (n.contains(k)) return true;
@@ -150,6 +195,12 @@ public class SituacaoService {
 
     private Resultado resolverPergunta(String portal, String pergunta, String contextoVaga, Cv cv, boolean areaDeTexto,
                                        String limite, BooleanSupplier continuar) {
+        // RG e CPF gravados em Dados fixos (você autorizou): vai direto do cadastro para o campo, nunca passa pela IA
+        String documento = pedeRg(pergunta) ? "rg" : pedeCpf(pergunta) ? "cpf" : null;
+        if (documento != null) {
+            String valor = kv.get(KvRepo.DADO, documento, "").trim();
+            if (!valor.isEmpty()) return new Resultado(Tipo.APLICADA, valor, 0);
+        }
         if (sensivel(pergunta)) return new Resultado(Tipo.SENSIVEL, null, 0); // a vaga é pulada
         Optional<String> fixa = fixas.responder(pergunta, contextoVaga);
         if (fixa.isPresent()) return new Resultado(Tipo.APLICADA, fixa.get(), 0);
@@ -266,7 +317,7 @@ public class SituacaoService {
         }
         String cvTexto = cv != null && cv.textoExtraido() != null ? cv.textoExtraido() : contexto.textoCvs();
         String texto = escreverTexto(p -> ia.conversar(SYSTEM_TEXTO, p), pedidoTexto(pergunta, instrucao, aprovada, limite,
-                contextoVaga, cvTexto), pergunta, contextoVaga, cvTexto, !limite.isBlank());
+                contextoVaga, cvTexto), pergunta, contextoVaga, cvTexto, limiteCurto(limite));
         if (nulo(texto)) return Optional.empty();
         textos.inserir(portal, pergunta, primeiraLinha(contextoVaga), cv == null ? "" : cv.nome(), texto);
         return Optional.of(new Resultado(Tipo.APLICADA, texto, id));
@@ -299,6 +350,20 @@ public class SituacaoService {
                 + ". Mantenha só fatos das fontes, sem acrescentar nada. Responda SOMENTE com o texto final."));
         if (nulo(refeito)) return texto;
         return ConferenciaTexto.problemas(refeito, pergunta, empresa, fonte, temLimite).size() > problemas.size() ? texto : refeito;
+    }
+
+    private static final Pattern MAXIMO = Pattern.compile(
+            Pattern.quote(PortalWebDriver.MAXIMO_ANTES) + "(\\d+)" + Pattern.quote(PortalWebDriver.MAXIMO_DEPOIS));
+
+    /**
+     * O limite do campo substitui o teto padrão de tamanho só quando é mais apertado que ele (ou é campo numérico):
+     * um textarea da Gupy com maxlength 3000 deixava passar resposta de 500 caracteres listando todos os projetos.
+     */
+    static boolean limiteCurto(String limite) {
+        if (limite == null || limite.isBlank()) return false;
+        var m = MAXIMO.matcher(limite);
+        if (m.find()) return Integer.parseInt(m.group(1)) <= ConferenciaTexto.TAMANHO_MAXIMO;
+        return true; // numérico ou salário: o próprio pedido já manda responder só o valor
     }
 
     /** Tira aspas e espaços que os modelos põem em volta do texto. */

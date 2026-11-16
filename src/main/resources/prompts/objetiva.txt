@@ -22,6 +22,11 @@ REGRAS
   Em faixas, marque UMA.
 - Pretensão: só o valor mensal com ponto, sem R$ (ex.: 7.000). Regime: o da pergunta; se ela não diz, o da VAGA
   (cooperado = PJ); sem regime em lugar nenhum, CLT. Valores das PREFERÊNCIAS. Em faixas, a que contém o valor.
+- Valor por hora (taxa hora, hora técnica): pretensão PJ mensal dividida por 160, arredondada (10.000 → 63).
+- Pergunta que pede CLT e PJ juntos: "CLT: 7.000 / PJ: 10.000" (com os valores das PREFERÊNCIAS).
+- "Está de acordo com o salário de R$ X?": "Sim" se X for igual ou maior que a pretensão do regime; menor que ela,
+  resolvido false (o candidato decide).
+- A pergunta manda escrever um texto exato ("caso contrário, escreva X"): responda exatamente X.
 - Cidade, idiomas e formação: os das fontes. Idioma que as fontes não citam: o nível mais baixo.
 - Dados sensíveis (RG, nome do pai, senhas, bancários) e o que só o candidato sabe (benefícios, salário atual,
   tamanho do time): resolvido false.

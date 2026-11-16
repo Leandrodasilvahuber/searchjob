@@ -192,8 +192,14 @@ public class AgenteExterno {
     private String substituir(WebDriver d, String valor) {
         String r = valor;
         if (r.contains(SENHA)) r = r.replace(SENHA, senha(d.getCurrentUrl()));
-        if (r.contains(CPF)) r = r.replace(CPF, kv.todos(KvRepo.DADO).getOrDefault("CPF", ""));
+        if (r.contains(CPF)) r = r.replace(CPF, cpf());
         return r;
+    }
+
+    /** CPF dos Dados fixos: a tela de Dados grava a chave em minúsculas ("cpf"); "CPF" fica por compatibilidade. */
+    private String cpf() {
+        String v = kv.get(KvRepo.DADO, "cpf", "").trim();
+        return v.isEmpty() ? kv.get(KvRepo.DADO, "CPF", "").trim() : v;
     }
 
     /** Senha do site: a da conta salva ou, sem conta, uma nova (a mesma durante toda a vaga). */
@@ -372,7 +378,7 @@ public class AgenteExterno {
         // inputs de arquivo costumam ficar escondidos atrás de um botão estilizado: o Selenium só envia para visíveis
         ((JavascriptExecutor) d).executeScript("arguments[0].style.display='block';arguments[0].style.visibility='visible';"
                 + "arguments[0].style.opacity=1;arguments[0].removeAttribute('hidden');", el);
-        el.sendKeys(cv.arquivoPdf());
+        el.sendKeys(new File(cv.arquivoPdf()).getAbsolutePath()); // o geckodriver só aceita caminho absoluto
         pausa(2000);
         return "anexou o CV " + cv.nome();
     }

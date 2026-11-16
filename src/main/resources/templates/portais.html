@@ -17,7 +17,7 @@
   <div class="card erro" th:if="${param.erro}" th:text="${param.erro}"></div>
 
   <div class="card" id="ia">
-    <b>🤖 Provedores de IA</b>
+    <b>Provedores de IA</b>
     <p class="mut">Tentados por ordem (menor primeiro); dentro de cada um, os modelos na ordem da lista. Inativo, sem chave ou sem
       modelos fica fora do fallback; com um só configurado, ele atende tudo. Qualquer API compatível com OpenAI (chat/completions) serve.</p>
     <form th:each="v : ${provedores}" class="ia" method="post" th:action="@{/ia}">

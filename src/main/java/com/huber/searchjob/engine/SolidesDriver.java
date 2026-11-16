@@ -231,12 +231,18 @@ public class SolidesDriver extends PortalWebDriver {
     /**
      * O fluxo da candidatura passa pelas abas do currículo do perfil (perfil.vagas.solides.com.br/curriculo), já
      * preenchido: lá só valem as perguntas do recrutador (other.killerQuestions.N.text), cujo enunciado fica no item
-     * da lista e não num rótulo. Os demais campos de texto (endereço, RG, busca de habilidade) são ignorados.
+     * da lista e não num rótulo. Os demais campos de texto (endereço, busca de habilidade) são ignorados; o RG vazio vai com o dos Dados fixos.
      */
     @Override
     protected String rotuloDoCampo(WebDriver d, WebElement el) {
         if (!String.valueOf(d.getCurrentUrl()).contains("perfil.vagas.solides.com.br")) return super.rotuloDoCampo(d, el);
-        if (!String.valueOf(el.getAttribute("name")).startsWith("other.killerQuestions")) return "";
+        if (!String.valueOf(el.getAttribute("name")).startsWith("other.killerQuestions")) {
+            // RG obrigatório em "Outras informações": preenchido com o RG dos Dados fixos (o resto do perfil já está salvo)
+            String id = (el.getAttribute("name") + " " + el.getAttribute("placeholder")).toLowerCase();
+            boolean vazio = String.valueOf(el.getAttribute("value")).isBlank() || "null".equals(el.getAttribute("value"));
+            if (!vazio) return "";
+            return Texto.contemPalavra(id, "rg") ? "RG" : Texto.contemPalavra(id, "cpf") ? "CPF" : "";
+        }
         Object q = ((JavascriptExecutor) d).executeScript(
                 "var li=arguments[0].closest('li');if(!li)return '';var l=li.querySelector('label');"
                         + "return (l?l.innerText:li.innerText.split('\\n')[0])||'';", el);

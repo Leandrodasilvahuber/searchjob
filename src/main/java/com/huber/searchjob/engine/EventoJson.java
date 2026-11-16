@@ -43,7 +43,8 @@ final class EventoJson {
         e.put("pergunta", texto);
         e.put("tipo_campo", varias ? "checkbox" : !opcoes.isEmpty() ? "opcoes" : areaDeTexto ? "textarea" : "texto");
         e.put("opcoes", opcoes);
-        e.put("resposta", r.resposta());
+        // RG e CPF do candidato não ficam gravados em texto puro no eventos.jsonl
+        e.put("resposta", r.resposta() != null && SituacaoService.pedeDocumento(texto) ? "[documento omitido]" : r.resposta());
         e.put("duracao_ms", duracaoMs); // tempo para decidir a resposta (regra, IA ou espera pelo usuário)
         e.put("modelo", modelo); // vazio quando veio de resposta salva, regra ou do usuário
         e.put("origem", switch (r.tipo()) {

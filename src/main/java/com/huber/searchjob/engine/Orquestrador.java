@@ -163,6 +163,7 @@ public class Orquestrador {
             return "pular";
         } finally {
             chamado = null;
+            aviso.silenciar(); // resolveu (você entrou, Resolvido ou Pular): a música para na hora
             if (manual) janela.fecharLoginManual();
             else if (janela != null) janela.esconder();
         }
@@ -206,7 +207,10 @@ public class Orquestrador {
         motivo = (logado == null ? "não consegui confirmar se está logado em " : "não logado em ") + driver.nome() + " — " + motivo;
         Map<String, String[]> digitados = new HashMap<>();
         for (int vez = 1; ; vez++) {
-            String decisao = aguardar(new Chamado("LOGIN", driver.nome(), "início", motivo), () -> capturarLogin(digitados));
+            int[] foraDoLogin = {0, 0}; // {segundos fora da tela de login, já viu a tela de login}
+            // entrou (você ou o LinkedIn redirecionou): segue sozinho, sem precisar clicar em Resolvido
+            String decisao = aguardar(new Chamado("LOGIN", driver.nome(), "início", motivo), () -> capturarLogin(digitados),
+                    () -> saiuDoLogin(foraDoLogin));
             if ("pular".equals(decisao)) {
                 bloqueados.add(driver.nome());
                 registrar(driver.nome() + " pulado nesta rodada");
@@ -236,15 +240,28 @@ public class Orquestrador {
         if (nav == null || FabricaDrivers.loginForaDoRobo(driver.nome())) return false;
         try {
             var d = nav.driver();
-            for (int tela = 0; tela < 3; tela++) {
+            boolean clicouLinkedin = false;
+            for (int tela = 0; tela < 4; tela++) {
                 if (driver.pedeCaptcha() || LoginAutomatico.pedeCelular(d)) break;
                 String site = Credenciais.chaveDoSite(d.getCurrentUrl());
+                // pelo LinkedIn quando o portal oferece o botão (Gupy, Sólides), salvo se o site tem login próprio no .env
+                // (ProgramaThor: o "Login com LinkedIn" deles devolve "Invalid credentials")
                 Optional<Credenciais.Login> login = credenciais.de(site);
-                if (login.isEmpty() || !LoginAutomatico.entrar(d, login.get().email(), login.get().senha())) {
-                    // sem login para este site: a Sólides só entra pelo LinkedIn
-                    if (tela == 0 && credenciais.de("linkedin").isPresent() && LoginAutomatico.entrarComLinkedin(d)) continue;
-                    break;
+                boolean loginProprio = site != null && !"linkedin".equals(site) && login.isPresent()
+                        && !login.equals(credenciais.de("linkedin"));
+                if (!"linkedin".equals(site) && !loginProprio && !clicouLinkedin && credenciais.de("linkedin").isPresent()
+                        && LoginAutomatico.entrarComLinkedin(d)) {
+                    clicouLinkedin = true;
+                    registrar(driver.nome() + ": cliquei em \"Entrar com LinkedIn\"");
+                    if (voltouLogado(driver, d)) return true;
+                    continue; // caiu na tela de login do LinkedIn: a próxima volta preenche
                 }
+                // ainda no LinkedIn sem formulário (consentimento "Permitir"): espera o redirecionamento, sem gastar a volta
+                if ("linkedin".equals(site) && !TelaDeLogin.telaDeLogin(d)) {
+                    if (voltouLogado(driver, d)) return true;
+                    continue;
+                }
+                if (login.isEmpty() || !LoginAutomatico.entrar(d, login.get().email(), login.get().senha())) break;
                 registrar(driver.nome() + ": entrei com o login do .env (" + site + ")");
                 if (LoginAutomatico.senhaRecusada(d)) {
                     registrar("erro", driver.nome() + ": senha recusada em " + site + " — confira o .env", null);
@@ -254,10 +271,7 @@ public class Orquestrador {
                     registrar(driver.nome() + ": " + site + " pediu confirmação no celular");
                     return false;
                 }
-                if (!TelaDeLogin.telaDeLogin(d) && Boolean.TRUE.equals(driver.logado())) {
-                    registrar(driver.nome() + ": logado");
-                    return true;
-                }
+                if (voltouLogado(driver, d)) return true;
             }
         } catch (RuntimeException e) {
             registrar(driver.nome() + ": login automático falhou: " + e.getMessage());
@@ -267,10 +281,60 @@ public class Orquestrador {
         return false;
     }
 
+    /**
+     * Depois do clique/envio: espera o redirecionamento do LinkedIn de volta ao portal (até ~15 s) e só então confere
+     * o login. Na tela do LinkedIn devolve false para o loop preencher o formulário dele; a conferência do portal
+     * navega, então não roda no meio do caminho.
+     */
+    private boolean voltouLogado(PortalDriver driver, org.openqa.selenium.WebDriver d) {
+        for (int i = 0; i < 5; i++) {
+            String url = String.valueOf(d.getCurrentUrl());
+            if (url.contains("linkedin.com")) {
+                if (!TelaDeLogin.telaDeLogin(d) && i < 4) { // consentimento/redirecionamento: espera
+                    dormir(3000);
+                    continue;
+                }
+                return false;
+            }
+            if (!TelaDeLogin.telaDeLogin(d)) {
+                if (Boolean.TRUE.equals(driver.logado())) {
+                    registrar(driver.nome() + ": logado");
+                    return true;
+                }
+                return false;
+            }
+            dormir(3000);
+        }
+        return false;
+    }
+
+    /**
+     * A janela do robô saiu da tela de login (e não está no LinkedIn nem em CAPTCHA/confirmação) por 2 segundos
+     * seguidos: o login terminou. Não chama {@code driver.logado()} aqui, porque ele navega e atrapalharia quem está
+     * digitando; a confirmação vem logo depois, no fluxo normal do Resolvido.
+     */
+    private boolean saiuDoLogin(int[] seguidos) {
+        NavegadorFirefox nav = navegador;
+        if (nav == null || nav.emLoginManual()) return false; // Indeed: login na janela comum, você clica em Resolvido
+        try {
+            var d = nav.driver();
+            String url = String.valueOf(d.getCurrentUrl()).toLowerCase();
+            boolean fora = !url.contains("linkedin.com") && !url.contains("accounts.google.com") && !url.contains("/login")
+                    && !url.contains("/signin") && !url.contains("sign_in") && !url.contains("/auth/") && !TelaDeLogin.telaDeLogin(d)
+                    && !LoginAutomatico.pedeCelular(d) && !TelaDeLogin.pedeCaptcha(d);
+            if (!fora) seguidos[1] = 1; // só conta a saída depois de ver a tela de login: senão seguiria sem você entrar
+            seguidos[0] = fora && seguidos[1] == 1 ? seguidos[0] + 1 : 0;
+            return seguidos[0] >= 2;
+        } catch (RuntimeException e) {
+            seguidos[0] = 0; // página trocando no meio da leitura
+            return false;
+        }
+    }
+
     /** Enquanto você entra à mão: guarda o último usuário/senha digitados em cada site (salvos se o login confirmar). */
     private void capturarLogin(Map<String, String[]> digitados) {
         NavegadorFirefox nav = navegador;
-        if (nav == null) return;
+        if (nav == null || nav.emLoginManual()) return; // driver() reabriria o Firefox do robô por cima da janela comum
         try {
             var d = nav.driver();
             String site = Credenciais.chaveDoSite(d.getCurrentUrl());
@@ -481,8 +545,9 @@ public class Orquestrador {
         Vaga v = driver.detalhar(vaga);
         String rotulo = v.empresa() + " — " + v.cargo();
         registrar("encontrada", "vaga encontrada: " + rotulo, null);
-        // recência, vaga em inglês e local claro (presencial/híbrido fora de BA/MG) por código; o resto fica com a IA
-        Optional<String> descarte = filtro.motivoIdioma(v).or(() -> filtro.motivoRecencia(v, LocalDate.now()))
+        // título excluído, recência, vaga em inglês e local claro (presencial/híbrido fora de BA/MG) por código; o resto fica com a IA
+        Optional<String> descarte = filtro.motivoTitulo(v).or(() -> filtro.motivoIdioma(v))
+                .or(() -> filtro.motivoRecencia(v, LocalDate.now()))
                 .or(() -> filtro.motivoLocal(v));
         if (descarte.isPresent()) {
             pular(v, rotulo, descarte.get());
@@ -547,7 +612,7 @@ public class Orquestrador {
             String tipo = ehLogin(d.motivo()) ? "LOGIN" : pendencia > 0 ? "PENDENCIA" : "MANUAL";
             String motivo = d.motivo();
             if (pendencia > 0) motivo += " — escolha a resposta certa em Pendências; a vaga segue sozinha quando você salvar";
-            if (tipo.equals("MANUAL")) motivo += " — resolva na janela do Firefox do robô e clique em Resolvido";
+            if (tipo.equals("MANUAL")) motivo += " — resolva na janela do Firefox do robô e depois clique em Resolvido aqui no painel";
             if (login) {
                 motivo += driver.pedeCaptcha()
                         ? " — o portal exige CAPTCHA: resolva e entre manualmente (marque \"lembrar-me\" para a sessão durar)"
@@ -672,6 +737,9 @@ public class Orquestrador {
                 + "\n\nMODALIDADE: " + Localidade.de(kv).regraParaPrompt()
                 + "\n\nPREFERÊNCIAS: " + kv.todos(KvRepo.PREF)
                 + "\nCVs DISPONÍVEIS: " + Arrays.toString(cvs.todos().stream().map(Cv::nome).toArray())
+                // sem os fatos, a IA pulava vaga por "falta Kubernetes" com Kubernetes avançado nos dados do candidato
+                + "\n\nFATOS DO CANDIDATO (conhecimentos fora do currículo; valem sobre ele): "
+                + cvContexto.dadosParaPrompt() // sem CPF, RG, filiação e nascimento
                 + "\n\nCURRÍCULO:\n" + cvContexto.textoCvs();
     }
 }

@@ -10,6 +10,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
@@ -59,6 +60,19 @@ final class Radios {
                 if(!(l||'').trim()&&x.parentElement)l=x.parentElement.innerText||x.parentElement.textContent;
                 l=(l||'').trim();
                 return (l&&l!=='on'?l:(x.value&&x.value!=='on'?x.value:l||'')).trim();});
+              // LinkedIn: o rótulo de cada rádio é o texto da pergunta e o Yes/No fica no aria-label do papel radio (ou no value)
+              var qdup='';
+              if(opts.length>1&&opts[0]&&opts.every(function(o){return o===opts[0];})){
+                var alt=g.map(function(x){var rx=x.closest('[role=radio]');
+                  // LinkedIn 2026: label vazio e "Yes"/"No" num <p> ao lado; vale o texto do maior bloco só desta opção
+                  var b=x;while(b.parentElement&&!g.some(function(y){return y!==x&&b.parentElement.contains(y);}))b=b.parentElement;
+                  var t=b!==x?(b.innerText||b.textContent||''):'';
+                  if(!t.trim()||t.trim()===opts[0])t=rx?(rx.getAttribute('aria-label')||''):'';
+                  if(!t.trim())t=x.getAttribute('aria-label')||'';
+                  if(!t.trim()||t.trim()===opts[0])t=x.value&&x.value!=='on'?x.value:'';
+                  return t.trim();});
+                if(alt.every(function(o){return o&&o!==opts[0];})&&alt.filter(function(o,i){return alt.indexOf(o)===i;}).length===alt.length){
+                  qdup=opts[0];opts=alt;}}
               var rr0=r.closest('[role=radio]');
               var qb=rr0?(rr0.getAttribute('aria-label')||''):'';
               if(qb&&opts.indexOf(qb.trim())>=0)qb='';
@@ -68,7 +82,7 @@ final class Radios {
                 var ls=b?b.innerText.split('\\n').map(function(s){return s.trim();}).filter(function(s){return s;}):[];
                 if(ls.length>g.length){opts=ls.slice(ls.length-g.length);ls=ls.slice(0,ls.length-g.length);}
                 if(!qb)qb=ls.length?ls[ls.length-1]:'';}
-              var q=qb;
+              var q=qdup||qb;
               var fs=r.closest('fieldset'); if(!q&&fs&&fs.querySelector('legend')) q=fs.querySelector('legend').innerText;
               if(!q){var a=r.parentElement;
                 for(var i=0;i<8&&a;i++){
@@ -78,7 +92,8 @@ final class Radios {
                   }
                   a=a.parentElement;}}
               var html='';
-              if(opts.some(function(o){return !o;})){var h=r.parentElement;
+              var repetidas=opts.some(function(o,i){return opts.indexOf(o)!==i;});
+              if(opts.some(function(o){return !o;})||repetidas){var h=r.parentElement; // guarda o HTML para ajustar a leitura
                 for(var k=0;k<4&&h&&h.parentElement;k++)h=h.parentElement;
                 html=h?h.outerHTML.substring(0,6000):'';}
               out.push({name:chave,pergunta:(q||'').trim(),opcoes:opts,html:html});});
@@ -100,6 +115,9 @@ final class Radios {
         for (Grupo g : grupos) {
             if (g.pergunta.isBlank())
                 return new Desfecho(Status.PRECISA_USUARIO, "pergunta de múltipla escolha ilegível (opções: " + g.opcoes + ")");
+            if (opcoesRepetidas(g.opcoes))
+                return new Desfecho(Status.PRECISA_USUARIO, "opções repetidas, não sei qual é qual: " + g.pergunta
+                        + " (opções: " + g.opcoes + ")");
             List<String> ordenadas = new ArrayList<>(g.opcoes);
             Collections.sort(ordenadas); // a ordem das opções muda entre vagas; a pergunta salva tem que ser a mesma
             if (Texto.perguntaEmIngles(g.pergunta)) return new Desfecho(Status.PULADA, "vaga em inglês: " + g.pergunta);
@@ -125,6 +143,13 @@ final class Radios {
             }
         }
         return Checkboxes.preencher(d, situacoes, portal, contexto, cv, continuar);
+    }
+
+    /** Duas opções com o mesmo texto: marcar "a que casa" seria chute (marcava sempre a primeira). */
+    static boolean opcoesRepetidas(List<String> opcoes) {
+        Set<String> vistas = new HashSet<>();
+        for (String o : opcoes) if (!vistas.add(Texto.normalizar(o).trim())) return true;
+        return false;
     }
 
     /** Índice da opção que corresponde à resposta (igual, depois contida, depois sim/não), ou -1. */

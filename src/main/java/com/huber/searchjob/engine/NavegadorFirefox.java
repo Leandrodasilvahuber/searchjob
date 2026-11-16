@@ -33,6 +33,8 @@ public class NavegadorFirefox {
     private final boolean chrome;
     /** Processo do Chrome aberto por nós (o Selenium só se conecta a ele): fechar() encerra. */
     private Process processoChrome;
+    /** Janela comum (sem automação) aberta para você entrar: ninguém pode abrir o Firefox do robô no mesmo perfil. */
+    private volatile boolean loginManual;
 
     public NavegadorFirefox() {
         this(false);
@@ -188,6 +190,11 @@ public class NavegadorFirefox {
         }
     }
 
+    /** true enquanto a janela de login manual está aberta (Indeed): aí {@link #driver()} não deve ser chamado. */
+    public boolean emLoginManual() {
+        return loginManual;
+    }
+
     /**
      * Login/CAPTCHA à mão no Chrome: o Google recusa login ("Esse navegador ou app pode não ser seguro") em Chrome
      * com porta de depuração. Fecha o Chrome do robô e abre um Chrome comum, com o mesmo perfil, na página em que o
@@ -196,6 +203,7 @@ public class NavegadorFirefox {
      * comum com o mesmo perfil.
      */
     public synchronized void abrirLoginManual() {
+        loginManual = true;
         String url = "about:blank";
         if (driver != null) {
             try {
@@ -235,6 +243,7 @@ public class NavegadorFirefox {
 
     /** Fecha o Chrome do login manual; o próximo {@link #driver()} reabre o do robô com o mesmo perfil (já logado). */
     public synchronized void fecharLoginManual() {
+        loginManual = false;
         if (driver == null) fechar();
     }
 

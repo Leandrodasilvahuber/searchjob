@@ -17,6 +17,7 @@ import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BooleanSupplier;
+import java.util.regex.Pattern;
 import org.openqa.selenium.By;
 import org.openqa.selenium.JavascriptExecutor;
 import org.openqa.selenium.OutputType;
@@ -252,7 +253,7 @@ public class GupyDriver implements PortalDriver {
 
     /** Preenche campos vazios e habilitados usando o rótulo como pergunta. Devolve desfecho se precisar parar. */
     private Desfecho preencherCampos(WebDriver d, Vaga vaga, String contexto, Cv cv, BooleanSupplier continuar) {
-        for (WebElement el : d.findElements(By.cssSelector("input[type=text],input[type=number],input:not([type]),textarea"))) {
+        for (WebElement el : d.findElements(By.cssSelector("input[type=text],input[type=url],input[type=number],input:not([type]),textarea"))) {
             if (!el.isDisplayed() || !el.isEnabled() || !valor(el).isBlank()) continue;
             String pergunta = rotulo(d, el);
             if (pergunta.isBlank()) continue;
@@ -269,7 +270,64 @@ public class GupyDriver implements PortalDriver {
                 default -> escrever(d, el, PortalWebDriver.ajustar(el, pergunta, res.resposta()));
             }
         }
+        Desfecho anexo = anexarCurriculo(d, cv);
+        if (anexo != null) return anexo;
         return Radios.preencher(d, situacoes, "Gupy", contexto, cv, continuar);
+    }
+
+    /** Texto do bloco da pergunta em volta do input de arquivo (o input fica escondido atrás de "Adicionar arquivo"). */
+    private static final String BLOCO_DO_ARQUIVO = """
+            var a=arguments[0].parentElement;
+            for(var i=0;i<8&&a;i++){var t=(a.innerText||'').trim();
+              if(t.split('\\n').filter(function(s){return s.trim();}).length>=3)return t;a=a.parentElement;}
+            return a?(a.innerText||''):'';
+            """;
+
+    /** Nome de arquivo já anexado no bloco ("curriculo.pdf"); "Formatos aceitos: PDF" não conta. */
+    private static final Pattern ARQUIVO_ANEXADO = Pattern.compile("[\\w-]\\.(pdf|docx?)\\b");
+
+    /**
+     * Pergunta "anexe o seu currículo": a Gupy pede o PDF dentro do formulário e o botão não avança sem ele.
+     * Anexa o CV escolhido; anexo obrigatório que não é currículo (foto, documento) vai para o usuário.
+     */
+    static Desfecho anexarCurriculo(WebDriver d, Cv cv) {
+        JavascriptExecutor js = (JavascriptExecutor) d;
+        for (WebElement el : d.findElements(By.cssSelector("input[type=file]"))) {
+            try {
+                Desfecho desfecho = anexarEm(js, el, cv);
+                if (desfecho != null) return desfecho;
+            } catch (StaleElementReferenceException e) {
+                // o React redesenhou o formulário depois do upload anterior: o input antigo sumiu
+            }
+        }
+        return null;
+    }
+
+    private static Desfecho anexarEm(JavascriptExecutor js, WebElement el, Cv cv) {
+        boolean vazio = Boolean.TRUE.equals(js.executeScript(
+                "return !arguments[0].getAttribute('data-sj-anexo')&&(!arguments[0].files||arguments[0].files.length===0)", el));
+        if (!vazio) return null;
+        String bloco = String.valueOf(js.executeScript(BLOCO_DO_ARQUIVO, el));
+        if (bloco.contains("Candidatura finalizada")) return null;
+        // normalizar() troca "." e "*" por espaço: nome de arquivo e asterisco se conferem no texto cru
+        String cru = bloco.toLowerCase();
+        String n = " " + Texto.normalizar(bloco) + " ";
+        if (ARQUIVO_ANEXADO.matcher(cru).find()) return null;
+        boolean curriculo = n.contains("curricul") || n.contains(" cv ") || n.contains(" resume ");
+        if (!curriculo) {
+            // o bloco pode trazer a pergunta vizinha: só o enunciado (primeira linha) diz se este anexo é obrigatório
+            String enunciado = bloco.strip().split("\n", 2)[0];
+            if (!enunciado.contains("*") && !Texto.normalizar(enunciado).contains("obrigatori")) return null; // opcional: deixa sem
+            return new Desfecho(Status.PRECISA_USUARIO, "anexo pedido que não é currículo: " + bloco.replace('\n', ' ').trim());
+        }
+        if (cv == null || cv.arquivoPdf() == null || !Files.isRegularFile(Path.of(cv.arquivoPdf())))
+            return new Desfecho(Status.PRECISA_USUARIO, "a vaga pede o currículo anexado e o PDF do CV não foi encontrado");
+        js.executeScript("arguments[0].style.display='block';arguments[0].style.visibility='visible';"
+                + "arguments[0].style.opacity=1;arguments[0].removeAttribute('hidden');"
+                + "arguments[0].setAttribute('data-sj-anexo','1');", el);
+        el.sendKeys(Path.of(cv.arquivoPdf()).toAbsolutePath().toString());
+        pausa(3000); // upload para a Gupy
+        return null;
     }
 
     /**
