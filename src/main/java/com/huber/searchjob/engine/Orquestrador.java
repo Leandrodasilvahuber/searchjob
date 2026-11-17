@@ -487,7 +487,7 @@ public class Orquestrador {
         String rotulo = v.empresa() + " — " + v.cargo();
         registrar("encontrada", "vaga encontrada: " + rotulo, null);
         // título excluído, recência, vaga em inglês e local claro (presencial/híbrido fora de BA/MG) por código; o resto fica com a IA
-        Optional<String> descarte = filtro.motivoTitulo(v).or(() -> filtro.motivoIdioma(v))
+        Optional<String> descarte = filtro.motivoTitulo(v).or(() -> filtro.motivoCargo(v)).or(() -> filtro.motivoIdioma(v))
                 .or(() -> filtro.motivoRecencia(v, LocalDate.now()))
                 .or(() -> filtro.motivoLocal(v));
         if (descarte.isPresent()) {
@@ -666,9 +666,12 @@ public class Orquestrador {
             {"candidatar": true|false, "cv": "nome exato de um dos CVs ou vazio", "motivo": "curto"}.
             Pule quando:
             - o cargo não é de desenvolvimento de software (professor, instrutor, coordenador/analista de infraestrutura,
-              suporte, QA manual, dados/BI puro, vendas, produto);
+              suporte, QA manual, dados/BI puro, vendas, produto). "Programador" de PCP, PCM, CNC, CAM, CLP, escala,
+              produção ou manutenção industrial NÃO é desenvolvimento de software;
             - é estágio, júnior ou trainee;
-            - exige inglês falado (reuniões, entrevista, calls em inglês) ou é fora do Brasil;
+            - exige inglês falado (reuniões, entrevista, calls em inglês) ou é fora do Brasil; vaga paga em dólar/USD
+              ou para empresa estrangeira (Strider, Micro1, Lemon.io, Turing e parecidas) conta como inglês falado;
+            - a linguagem do título ou a principal da vaga tem 0 anos nos FATOS DO CANDIDATO (ex.: Python, Go, Rust);
             - a stack principal está fora do perfil do currículo;
             - o local não cabe na regra de MODALIDADE abaixo.
             """;

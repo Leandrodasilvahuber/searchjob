@@ -28,11 +28,13 @@ import org.springframework.stereotype.Component;
  *   <li>pulada: Tchaikovsky, "O Lago dos Cisnes" (com intervalo mínimo, para rajadas de puladas não virarem barulho);</li>
  *   <li>fim da sessão: Beethoven, "Ode à Alegria".</li>
  * </ul>
- * Os sons tocam em fila, um por vez.
+ * Os sons tocam em fila, um por vez, com no mínimo {@link #INTERVALO_ENTRE_SONS_MS} de silêncio entre um e outro.
  */
 @Component
 public class Aviso {
     private static final long INTERVALO_PULADA_MS = 8000;
+    /** Silêncio mínimo entre dois avisos seguidos, para um não emendar no outro. */
+    static final long INTERVALO_ENTRE_SONS_MS = 2000;
     private static final int VOLUME = 65536; // 100%: a síntese já sai na altura certa
     private static final int TAXA = 22050;
 
@@ -169,6 +171,12 @@ public class Aviso {
                 // sem áudio disponível: a tela também sinaliza a pendência
             } finally {
                 tocando = null;
+            }
+            // silêncio antes do próximo da fila (silenciar() limpa a fila, então não atrasa nada depois dele)
+            try {
+                Thread.sleep(INTERVALO_ENTRE_SONS_MS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
             }
         });
     }

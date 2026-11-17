@@ -53,6 +53,43 @@ public class FiltroVaga {
         return Optional.empty();
     }
 
+    /** Padrão de {@code exigir_titulos}: o título precisa ter um destes para ser vaga de software. */
+    public static final String EXIGIR_TITULOS_PADRAO = "desenvolvedor,desenvolvedora,developer,dev,programador,programadora,"
+            + "software,arquiteto,arquiteta,architect,full stack,fullstack,backend,back end,frontend,front end,"
+            + "tech lead,techlead,lider tecnico,lider de desenvolvimento,analista de sistemas,analista de desenvolvimento,"
+            + "desenvolvimento de sistemas,java,php,node,nodejs,react,laravel,vue,javascript,typescript";
+
+    /** Padrão de {@code excluir_cargos}: "programador" de indústria, logística ou manutenção, não de software. */
+    public static final String EXCLUIR_CARGOS_PADRAO = "pcp,pcm,cnc,cam,cad,clp,plc,escala,producao,usinagem,torno,"
+            + "operador,operadora,soldador,mecanico,eletricista,manutencao,montagem,tripulantes,desenvolvedor de negocios,"
+            + "desenvolvedora de negocios,desenvolvimento de negocios,desenvolvedor comercial,frota,logistica,transporte,"
+            + "programador de servicos,usd,dolar,professor,professora,instrutor,instrutora,trainee,suporte,supervisor,supervisora";
+
+    /**
+     * Cargo fora de software, por código: a busca por "programador" traz "Programador de PCP", "Programador CAM",
+     * "Programador de Escala"... e a IA free às vezes aprovava. Descarta quando o título tem um termo de
+     * {@code excluir_cargos} ou não tem nenhum de {@code exigir_titulos}.
+     */
+    public Optional<String> motivoCargo(Vaga v) {
+        String cargo = nvl(v.cargo());
+        for (String termo : kv.get(KvRepo.PREF, "excluir_cargos", EXCLUIR_CARGOS_PADRAO).split(",")) {
+            String t = termo.trim();
+            if (!t.isEmpty() && Texto.contemPalavra(cargo, t)) return Optional.of("cargo fora de software (" + t + ")");
+        }
+        // linguagem que você não tem no título ("Python Developer", "Desenvolvedor .NET"): a IA free chegava a aprovar
+        for (String termo : kv.get(KvRepo.PREF, "stack_proibida", "").split(",")) {
+            String t = termo.trim();
+            if (!t.isEmpty() && CathoDriver.mencionaTermo(cargo, t)) return Optional.of("stack fora do perfil no título (" + t + ")");
+        }
+        String exigir = kv.get(KvRepo.PREF, "exigir_titulos", EXIGIR_TITULOS_PADRAO);
+        if (exigir.isBlank()) return Optional.empty();
+        for (String termo : exigir.split(",")) {
+            String t = termo.trim();
+            if (!t.isEmpty() && Texto.contemPalavra(cargo, t)) return Optional.empty();
+        }
+        return Optional.of("título sem termo de software (exigir_titulos)");
+    }
+
     /** Vaga escrita em inglês é sempre descartada. */
     public Optional<String> motivoIdioma(Vaga v) {
         return Texto.emIngles(v.cargo() + " " + v.descricao()) ? Optional.of("vaga em inglês") : Optional.empty();

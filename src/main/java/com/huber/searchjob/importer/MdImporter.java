@@ -101,6 +101,8 @@ public class MdImporter {
         padrao(KvRepo.PREF, "termos", "full stack,Vue.js,Laravel,PHP,React,Node.js,backend");
         padrao(KvRepo.PREF, "stack_proibida", "java-only,.net,csharp,golang,python,kotlin,angular,nestjs obrigatorio,react native");
         padrao(KvRepo.PREF, "excluir_titulos", "estagio,estagiario,estagiaria,jovem aprendiz,banco de talentos,junior,jr");
+        padrao(KvRepo.PREF, "exigir_titulos", com.huber.searchjob.engine.FiltroVaga.EXIGIR_TITULOS_PADRAO);
+        padrao(KvRepo.PREF, "excluir_cargos", com.huber.searchjob.engine.FiltroVaga.EXCLUIR_CARGOS_PADRAO);
         padrao(KvRepo.PREF, "exige_ingles_oral", "calls em ingles,reunioes em ingles,entrevista em ingles,fluencia oral,conversacao em ingles,ingles conversacional,spoken english,english speaking");
         padrao(KvRepo.CONFIG, "dry_run", "true");
         padrao(KvRepo.CONFIG, "max_vagas", "30");
