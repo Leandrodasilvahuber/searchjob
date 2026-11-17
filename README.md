@@ -177,7 +177,7 @@ Valores numéricos inválidos caem no padrão, sem derrubar a sessão.
 | Portal | Busca | Candidatura | Observações |
 |---|---|---|---|
 | **Gupy** | API pública (`portal.gupy.io/api/job-search/jobs`), sem navegador | Firefox: Continuar → Dados adicionais → perguntas → Apresente-se → Finalizar | Fluxo da skill; **ainda não validado numa vaga real** |
-| **ProgramaThor** | HTML de `/jobs-<termo>` | Botão "Quero me candidatar" | Listagem sem data: não filtra por recência |
+| **ProgramaThor** | HTML de `/jobs` (todas as páginas), termo filtrado no card (título e skills) | Botão "Quero me candidatar" | Listagem sem data: não filtra por recência |
 | **Catho** | HTML de `/vagas/<termo>/` | "Quero me candidatar" / "Enviar currículo" | Data só com dia/mês (ano inferido) |
 | **Indeed** | Via Firefox (HTTP direto leva 403) | Só "Candidatura simplificada" | Vaga que vai ao site da empresa é pulada; CAPTCHA chama você |
 

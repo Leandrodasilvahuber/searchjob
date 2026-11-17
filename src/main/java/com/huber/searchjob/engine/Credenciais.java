@@ -16,6 +16,7 @@ import org.springframework.stereotype.Component;
  * Logins dos portais no arquivo {@code .env} da pasta do projeto (fora do git, permissão 600), nunca no banco nem na
  * tela: {@code SEARCHJOB_LINKEDIN_EMAIL}, {@code SEARCHJOB_LINKEDIN_SENHA}, {@code SEARCHJOB_GUPY_EMAIL}... Sem o do
  * portal, valem {@code SEARCHJOB_EMAIL} e {@code SEARCHJOB_SENHA}. Lido a cada uso: o que o robô salva vale na hora.
+ * Sólides e ProgramaThor entram só pelo LinkedIn ({@link PortalDriver#loginSoPeloLinkedin()}): o login próprio deles não é usado.
  */
 @Component
 public class Credenciais {

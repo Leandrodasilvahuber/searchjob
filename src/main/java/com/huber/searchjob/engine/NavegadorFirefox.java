@@ -292,7 +292,8 @@ public class NavegadorFirefox {
         for (ProcessHandle p : ProcessHandle.allProcesses().toList()) {
             if (p.pid() == ProcessHandle.current().pid()) continue; // o próprio app (o caminho do perfil pode estar no -D)
             String cmd = p.info().commandLine().orElse("");
-            if (cmd.contains("firefox") && !cmd.contains("geckodriver") && cmd.contains(perfil.toString())) {
+            // só o executável do Firefox: o Maven/Java que recebeu o caminho do perfil num -D não é o dono do perfil
+            if (p.info().command().orElse("").contains("firefox") && !cmd.contains("geckodriver") && cmd.contains(perfil.toString())) {
                 p.destroyForcibly();
                 try {
                     p.onExit().get(10, TimeUnit.SECONDS);

@@ -16,7 +16,13 @@ class PortaisParseTest {
     void programaThorListaVagas() throws Exception {
         List<Vaga> v;
         try {
-            v = new ProgramaThorDriver(null, null).buscar("php", 10);
+            ProgramaThorDriver d = new ProgramaThorDriver(null, null);
+            // termos que não são nome de skill do portal ("/jobs-full-stack" dava 404) também precisam achar vagas
+            for (String termo : new String[] {"full stack", "node", "java", "aws", "js", "programador"})
+                System.out.println("PT \"" + termo + "\": " + d.buscar(termo, 50).stream().map(Vaga::cargo).toList());
+            assertFalse(d.buscar("full stack", 50).isEmpty());
+            assertFalse(d.buscar("programador", 50).isEmpty());
+            v = d.buscar("php", 10);
         } catch (IOException e) {
             Assumptions.abort("sem rede");
             return;

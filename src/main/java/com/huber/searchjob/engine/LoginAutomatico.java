@@ -1,6 +1,8 @@
 package com.huber.searchjob.engine;
 
 import java.util.List;
+import java.util.Optional;
+import java.util.function.BiConsumer;
 import org.openqa.selenium.By;
 import org.openqa.selenium.JavascriptExecutor;
 import org.openqa.selenium.Keys;
@@ -19,6 +21,13 @@ public final class LoginAutomatico {
     private static final String CAMPO_SENHA = "input[type=password]";
     private static final String[] BOTOES_ENVIO = {"Entrar", "Acessar", "Fazer login", "Login", "Continuar", "Avançar",
             "Próximo", "Sign in", "Log in"};
+
+    private static final String POST_DO_LINK = """
+            var a=arguments[0],f=document.createElement('form');f.method='post';f.action=a.href;
+            var t=document.querySelector('meta[name=csrf-token]'),p=document.querySelector('meta[name=csrf-param]');
+            if(t){var i=document.createElement('input');i.type='hidden';i.name=p?p.content:'authenticity_token';i.value=t.content;f.appendChild(i);}
+            document.body.appendChild(f);f.submit();
+            """;
 
     private LoginAutomatico() {}
 
@@ -44,6 +53,123 @@ public final class LoginAutomatico {
         return true;
     }
 
+    /**
+     * Entra sozinho no portal, tela a tela: portal → "Entrar com LinkedIn" → login do LinkedIn (com o login do
+     * .env, se a sessão do LinkedIn caiu) → "Permitir" → de volta ao portal. Portal com
+     * {@link PortalDriver#loginSoPeloLinkedin()} (Sólides, ProgramaThor) nunca usa o e-mail/senha próprio; os outros
+     * usam o login próprio do .env quando há. Para no CAPTCHA, na confirmação pelo celular ou na senha recusada.
+     * {@code log} recebe (tipo, texto) de cada passo.
+     */
+    public static boolean entrarSozinho(PortalDriver driver, WebDriver d, Credenciais credenciais, BiConsumer<String, String> log) {
+        boolean soLinkedin = driver.loginSoPeloLinkedin();
+        int cliquesLinkedin = 0;
+        for (int tela = 0; tela < 8; tela++) {
+            String site = Credenciais.chaveDoSite(d.getCurrentUrl());
+            boolean noLinkedin = "linkedin".equals(site);
+            // no LinkedIn vale a checagem genérica: a do portal (ProgramaThor) toma o iframe oculto da tela de login por CAPTCHA
+            if ((noLinkedin ? TelaDeLogin.pedeCaptcha(d) : driver.pedeCaptcha()) || pedeCelular(d)) break;
+            Optional<Credenciais.Login> login = credenciais.de(site);
+            boolean loginProprio = !soLinkedin && site != null && !noLinkedin && login.isPresent()
+                    && !login.equals(credenciais.de("linkedin"));
+            // portal só pelo LinkedIn: até 4 cliques, porque o ProgramaThor às vezes devolve "Invalid credentials" na
+            // volta do LinkedIn sem motivo e entra na tentativa seguinte
+            if (!noLinkedin && !loginProprio && cliquesLinkedin < (soLinkedin ? 4 : 1)
+                    && (soLinkedin || credenciais.de("linkedin").isPresent()) && entrarComLinkedin(d)) {
+                cliquesLinkedin++;
+                log.accept("info", driver.nome() + ": cliquei em \"Entrar com LinkedIn\""
+                        + (cliquesLinkedin > 1 ? " de novo (o portal recusou a volta do LinkedIn; tentativa " + cliquesLinkedin + ")" : ""));
+                if (voltouLogado(driver, d, log)) return true;
+                continue; // caiu na tela de login do LinkedIn: a próxima volta preenche
+            }
+            if (soLinkedin && !noLinkedin) { // nunca o e-mail/senha do portal
+                log.accept("info", driver.nome() + (cliquesLinkedin > 0 ? ": o LinkedIn não entrou — " + TelaDeLogin.diagnostico(d)
+                        : ": não achei o botão \"Entrar com LinkedIn\" — " + TelaDeLogin.diagnostico(d)));
+                break;
+            }
+            if (noLinkedin && permitir(d)) { // primeira vez do portal na conta: o LinkedIn pede para autorizar
+                log.accept("info", driver.nome() + ": autorizei o acesso no LinkedIn (\"Permitir\")");
+                if (voltouLogado(driver, d, log)) return true;
+                continue;
+            }
+            // ainda no LinkedIn sem formulário (redirecionando): espera, sem digitar nada
+            if (noLinkedin && !TelaDeLogin.telaDeLogin(d)) {
+                if (voltouLogado(driver, d, log)) return true;
+                continue;
+            }
+            if (login.isEmpty() || !entrar(d, login.get().email(), login.get().senha())) break;
+            log.accept("info", driver.nome() + ": entrei com o login do .env (" + site + ")");
+            if (senhaRecusada(d)) {
+                log.accept("erro", driver.nome() + ": senha recusada em " + site + " — confira o .env");
+                return false;
+            }
+            if (pedeCelular(d)) {
+                log.accept("info", driver.nome() + ": " + site + " pediu confirmação no celular");
+                return false;
+            }
+            if (voltouLogado(driver, d, log)) return true;
+        }
+        return false;
+    }
+
+    /**
+     * Depois do clique/envio: espera a volta do LinkedIn ao portal (até ~24 s) e só então confere o login. A conferência
+     * navega, então só roda com a página parada (mesmo endereço em duas leituras, fora do callback): no meio do
+     * retorno ela cancelava a autenticação e o portal voltava para o login. Na tela do LinkedIn (login ou "Permitir")
+     * devolve false para o loop tratar.
+     */
+    private static boolean voltouLogado(PortalDriver driver, WebDriver d, BiConsumer<String, String> log) {
+        String anterior = null;
+        for (int i = 0; i < 12; i++) {
+            String url = String.valueOf(d.getCurrentUrl());
+            boolean parada = url.equals(anterior) && !url.contains("/callback") && !url.contains("/auth/");
+            anterior = url;
+            if (parada && url.contains("linkedin.com")) {
+                if (TelaDeLogin.telaDeLogin(d)) return false;
+            } else if (parada && !TelaDeLogin.telaDeLogin(d)) {
+                if (!Boolean.TRUE.equals(driver.logado())) return false;
+                log.accept("info", driver.nome() + ": logado");
+                return true;
+            } else if (parada && linkedinRecusado(d)) {
+                return false; // de volta ao login do portal com a recusa na tela: não adianta esperar
+            }
+            dormir(2000);
+        }
+        return false;
+    }
+
+    /**
+     * O portal voltou do LinkedIn para o próprio login avisando que não autenticou (ProgramaThor: "Invalid credentials").
+     * Só vale em página carregada depois do clique: a anterior, que fica na tela enquanto o LinkedIn responde, pode
+     * ainda mostrar a recusa da tentativa passada, e clicar de novo ali cancelaria a autenticação em andamento.
+     */
+    static boolean linkedinRecusado(WebDriver d) {
+        try {
+            if (Boolean.TRUE.equals(((JavascriptExecutor) d).executeScript(
+                    "return document.body.hasAttribute('data-sj-antes-do-clique')"))) return false;
+            String t = Texto.normalizar(d.findElement(By.tagName("body")).getText());
+            return t.contains("nao foi possivel se autenticar com linkedin") || t.contains("could not authenticate you from linkedin");
+        } catch (WebDriverException e) {
+            return false;
+        }
+    }
+
+    /** Tela de autorização do LinkedIn ("X quer acessar sua conta"): clica em "Permitir"; true se clicou. */
+    static boolean permitir(WebDriver d) {
+        if (!String.valueOf(d.getCurrentUrl()).contains("linkedin.com/oauth")) return false;
+        for (WebElement b : d.findElements(By.cssSelector("button, input[type=submit]"))) {
+            try {
+                String t = Texto.normalizar(b.getText() + " " + b.getAttribute("value"));
+                if (!b.isDisplayed() || !b.isEnabled() || !(" " + t + " ").matches(".* (permitir|allow) .*")) continue;
+                b.click();
+                dormir(4000);
+                return true;
+            } catch (WebDriverException ignorado) {
+                // botão trocado/coberto: tenta o próximo
+            }
+        }
+        return false;
+    }
+
     /** Clica em "Entrar com LinkedIn" se a tela oferece (Sólides); true se clicou. */
     public static boolean entrarComLinkedin(WebDriver d) {
         JavascriptExecutor js = (JavascriptExecutor) d;
@@ -54,10 +180,18 @@ public final class LoginAutomatico {
         if (b == null) return false;
         js.executeScript("arguments[0].scrollIntoView({block:'center'})", b);
         dormir(500);
-        try {
-            b.click(); // clique nativo: o botão social às vezes ignora o clique sintético
-        } catch (WebDriverException e) {
-            js.executeScript("arguments[0].click()", b); // coberto pelo banner de cookies: clique por JS
+        // marca a página de antes do clique: ela fica na tela até o LinkedIn responder (ver linkedinRecusado)
+        js.executeScript("document.body.setAttribute('data-sj-antes-do-clique','1')");
+        if ("post".equalsIgnoreCase(b.getAttribute("data-method"))) {
+            // ProgramaThor: link que o JS da página transforma em POST; se esse JS ainda não carregou, o clique vira um
+            // GET que o portal recusa e devolve para o login. Envia o POST direto, com o token da página.
+            js.executeScript(POST_DO_LINK, b);
+        } else {
+            try {
+                b.click(); // clique nativo: o botão social às vezes ignora o clique sintético
+            } catch (WebDriverException e) {
+                js.executeScript("arguments[0].click()", b); // coberto pelo banner de cookies: clique por JS
+            }
         }
         dormir(6000);
         return true;

@@ -1,6 +1,7 @@
 package com.huber.searchjob.engine;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -55,6 +56,25 @@ class ParsersPortaisTest {
         assertEquals("https://programathor.com.br/jobs/33843-desenvolvedor-a-full-stack-senior", a.url());
         assertNull(a.publicada());
         assertEquals("Arquiteto & Líder", v.get(1).cargo());
+    }
+
+    @Test
+    void programaThorCasaOTermoNoCardComoPalavraInteira() {
+        Vaga v = new Vaga("ProgramaThor", "1", "Acme", "Desenvolvedor(a) Full-Stack Pleno", "u", "Remoto", "Remoto", null,
+                "PJ Acme Remoto Node.js JavaScript AWS Lambda");
+        for (String termo : new String[] {"full stack", "node", "js", "aws", "javascript", "programador", "Full Stack"})
+            assertTrue(ProgramaThorDriver.casa(termo, v), termo);
+        for (String termo : new String[] {"java", "php", "script", "react native"})
+            assertFalse(ProgramaThorDriver.casa(termo, v), termo);
+        Vaga junto = new Vaga("ProgramaThor", "2", "Acme", "Dev FullStack React", "u", "", "", null, "");
+        assertTrue(ProgramaThorDriver.casa("full stack", junto));
+    }
+
+    @Test
+    void programaThorCardAcabaNoFechamentoDoLink() {
+        String html = PT + "<select><option value=\"/jobs-cobol\">COBOL</option></select>";
+        List<Vaga> v = ProgramaThorDriver.parse(html, 10);
+        assertFalse(v.get(v.size() - 1).descricao().contains("COBOL")); // o rodapé com todas as skills não é do último card
     }
 
     @Test

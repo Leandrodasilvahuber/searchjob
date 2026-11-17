@@ -228,6 +228,22 @@ public class SolidesDriver extends PortalWebDriver {
         return "https://auth.vagas.solides.com.br/sign-in";
     }
 
+    /** Com a sessão vencida o perfil fica carregando sem fim: abre com prazo curto em vez de travar 45 s por conferência. */
+    @Override
+    public Boolean logado() {
+        return logadoPassandoDesafio("https://perfil.vagas.solides.com.br");
+    }
+
+    @Override
+    public boolean abrirLogin() {
+        return abrirLoginPassandoDesafio();
+    }
+
+    @Override
+    public boolean loginSoPeloLinkedin() {
+        return true;
+    }
+
     /**
      * O fluxo da candidatura passa pelas abas do currículo do perfil (perfil.vagas.solides.com.br/curriculo), já
      * preenchido: lá só valem as perguntas do recrutador (other.killerQuestions.N.text), cujo enunciado fica no item

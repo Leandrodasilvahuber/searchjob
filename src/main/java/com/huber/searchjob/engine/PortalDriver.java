@@ -26,6 +26,11 @@ public interface PortalDriver {
         return false;
     }
 
+    /** True se o login automático do portal é só pelo botão "Entrar com LinkedIn", nunca pelo e-mail/senha do portal. */
+    default boolean loginSoPeloLinkedin() {
+        return false;
+    }
+
     /** True se a aba aberta é uma tela de login (do portal, LinkedIn ou Google). Portal sem navegador: true (nada a abrir). */
     default boolean telaDeLoginAberta() {
         return true;

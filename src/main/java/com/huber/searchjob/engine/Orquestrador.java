@@ -232,79 +232,20 @@ public class Orquestrador {
     }
 
     /**
-     * Tenta entrar com o login do .env, seguindo até 3 telas (portal → "Entrar com LinkedIn" → login do LinkedIn).
-     * Para no CAPTCHA, na confirmação pelo celular ou na senha recusada: aí quem entra é você.
+     * Tenta entrar sozinho ({@link LoginAutomatico#entrarSozinho}): pelo LinkedIn ou com o login do .env. Para no
+     * CAPTCHA, na confirmação pelo celular ou na senha recusada: aí quem entra é você.
      */
     private boolean entrarSozinho(PortalDriver driver) {
         NavegadorFirefox nav = navegador;
         if (nav == null || FabricaDrivers.loginForaDoRobo(driver.nome())) return false;
         try {
-            var d = nav.driver();
-            boolean clicouLinkedin = false;
-            for (int tela = 0; tela < 4; tela++) {
-                if (driver.pedeCaptcha() || LoginAutomatico.pedeCelular(d)) break;
-                String site = Credenciais.chaveDoSite(d.getCurrentUrl());
-                // pelo LinkedIn quando o portal oferece o botão (Gupy, Sólides), salvo se o site tem login próprio no .env
-                // (ProgramaThor: o "Login com LinkedIn" deles devolve "Invalid credentials")
-                Optional<Credenciais.Login> login = credenciais.de(site);
-                boolean loginProprio = site != null && !"linkedin".equals(site) && login.isPresent()
-                        && !login.equals(credenciais.de("linkedin"));
-                if (!"linkedin".equals(site) && !loginProprio && !clicouLinkedin && credenciais.de("linkedin").isPresent()
-                        && LoginAutomatico.entrarComLinkedin(d)) {
-                    clicouLinkedin = true;
-                    registrar(driver.nome() + ": cliquei em \"Entrar com LinkedIn\"");
-                    if (voltouLogado(driver, d)) return true;
-                    continue; // caiu na tela de login do LinkedIn: a próxima volta preenche
-                }
-                // ainda no LinkedIn sem formulário (consentimento "Permitir"): espera o redirecionamento, sem gastar a volta
-                if ("linkedin".equals(site) && !TelaDeLogin.telaDeLogin(d)) {
-                    if (voltouLogado(driver, d)) return true;
-                    continue;
-                }
-                if (login.isEmpty() || !LoginAutomatico.entrar(d, login.get().email(), login.get().senha())) break;
-                registrar(driver.nome() + ": entrei com o login do .env (" + site + ")");
-                if (LoginAutomatico.senhaRecusada(d)) {
-                    registrar("erro", driver.nome() + ": senha recusada em " + site + " — confira o .env", null);
-                    return false;
-                }
-                if (LoginAutomatico.pedeCelular(d)) {
-                    registrar(driver.nome() + ": " + site + " pediu confirmação no celular");
-                    return false;
-                }
-                if (voltouLogado(driver, d)) return true;
-            }
+            if (LoginAutomatico.entrarSozinho(driver, nav.driver(), credenciais, (tipo, texto) -> registrar(tipo, texto, null)))
+                return true;
         } catch (RuntimeException e) {
             registrar(driver.nome() + ": login automático falhou: " + e.getMessage());
         }
         if (Boolean.TRUE.equals(driver.logado())) return true;
         driver.abrirLogin();
-        return false;
-    }
-
-    /**
-     * Depois do clique/envio: espera o redirecionamento do LinkedIn de volta ao portal (até ~15 s) e só então confere
-     * o login. Na tela do LinkedIn devolve false para o loop preencher o formulário dele; a conferência do portal
-     * navega, então não roda no meio do caminho.
-     */
-    private boolean voltouLogado(PortalDriver driver, org.openqa.selenium.WebDriver d) {
-        for (int i = 0; i < 5; i++) {
-            String url = String.valueOf(d.getCurrentUrl());
-            if (url.contains("linkedin.com")) {
-                if (!TelaDeLogin.telaDeLogin(d) && i < 4) { // consentimento/redirecionamento: espera
-                    dormir(3000);
-                    continue;
-                }
-                return false;
-            }
-            if (!TelaDeLogin.telaDeLogin(d)) {
-                if (Boolean.TRUE.equals(driver.logado())) {
-                    registrar(driver.nome() + ": logado");
-                    return true;
-                }
-                return false;
-            }
-            dormir(3000);
-        }
         return false;
     }
 
