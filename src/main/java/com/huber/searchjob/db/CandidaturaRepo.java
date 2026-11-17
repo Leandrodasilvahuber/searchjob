@@ -1,6 +1,9 @@
 package com.huber.searchjob.db;
 
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -12,6 +15,9 @@ public class CandidaturaRepo {
             rs.getString(3), rs.getString(4), rs.getString(5), rs.getString(6), rs.getString(7),
             rs.getString(8), rs.getString(9));
     private static final String COLS = "id, portal, empresa, cargo, url, cv_usado, status, motivo, data";
+
+    /** Pergunta do formulário da vaga e o que foi respondido; origem: automatica | usuario | sem_resposta | sensivel. */
+    public record Resposta(String pergunta, String resposta, String origem) {}
 
     private final JdbcClient jdbc;
 
@@ -87,7 +93,27 @@ public class CandidaturaRepo {
     }
 
     public void excluir(long id) {
+        jdbc.sql("DELETE FROM candidatura_resposta WHERE candidatura_id = ?").param(id).update();
         jdbc.sql("DELETE FROM candidatura WHERE id = ?").param(id).update();
+    }
+
+    /** Troca as perguntas e respostas guardadas da candidatura pelas desta tentativa; lista vazia mantém as que já havia. */
+    public void gravarRespostas(long id, List<Resposta> respostas) {
+        if (respostas.isEmpty()) return;
+        jdbc.sql("DELETE FROM candidatura_resposta WHERE candidatura_id = ?").param(id).update();
+        for (Resposta r : respostas)
+            jdbc.sql("INSERT INTO candidatura_resposta(candidatura_id, pergunta, resposta, origem) VALUES (?,?,?,?)")
+                    .param(id).param(r.pergunta()).param(r.resposta() == null ? "" : r.resposta()).param(r.origem()).update();
+    }
+
+    /** Perguntas e respostas de todas as candidaturas, por id, na ordem em que foram respondidas. */
+    public Map<Long, List<Resposta>> respostas() {
+        Map<Long, List<Resposta>> out = new HashMap<>();
+        jdbc.sql("SELECT candidatura_id, pergunta, resposta, origem FROM candidatura_resposta ORDER BY id")
+                .query((rs, i) -> out.computeIfAbsent(rs.getLong(1), k -> new ArrayList<>())
+                        .add(new Resposta(rs.getString(2), rs.getString(3), rs.getString(4))))
+                .list();
+        return out;
     }
 
     public long contar() {

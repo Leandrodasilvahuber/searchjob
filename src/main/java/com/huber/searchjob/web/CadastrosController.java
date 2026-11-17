@@ -171,6 +171,7 @@ public class CadastrosController {
     @GetMapping("/historico")
     public String historico(@RequestParam(defaultValue = "") String portal, @RequestParam(defaultValue = "") String status, Model m) {
         m.addAttribute("itens", candidaturas.listar(portal, status));
+        m.addAttribute("respostas", candidaturas.respostas());
         m.addAttribute("portal", portal);
         m.addAttribute("status", status);
         m.addAttribute("pagina", "historico");

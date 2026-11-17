@@ -11,6 +11,11 @@
   .hist td:nth-child(2), .hist td:nth-child(5) { min-width:110px; }
   .hist td:nth-child(3) { min-width:170px; }
   .hist td:nth-child(7) { min-width:240px; }
+  .resp { margin-top:4px; }
+  .resp summary { cursor:pointer; color:var(--ac); }
+  .resp dl { margin:6px 0 0; }
+  .resp dt { font-weight:600; margin-top:6px; }
+  .resp dd { margin:2px 0 0 0; white-space:pre-wrap; }
 </style>
 <main>
   <h1>Histórico de vagas</h1>
@@ -33,7 +38,19 @@
         <td th:text="${c.portal}"></td>
         <td th:text="${c.cvUsado}"></td>
         <td><span class="tag" th:classappend="${c.status}" th:text="${c.status}"></span></td>
-        <td th:text="${c.motivo}"></td>
+        <td th:with="rs=${respostas.get(c.id)}">
+          <span th:text="${c.motivo}"></span>
+          <details th:if="${rs != null}" class="resp">
+            <summary th:text="${rs.size()} + ' pergunta(s) respondida(s)'"></summary>
+            <dl>
+              <th:block th:each="r : ${rs}">
+                <dt th:text="${r.pergunta}"></dt>
+                <dd><span th:text="${r.resposta.isEmpty() ? '(sem resposta)' : r.resposta}"></span>
+                  <span class="mut" th:if="${r.origem == 'usuario'}"> · respondida por você</span></dd>
+              </th:block>
+            </dl>
+          </details>
+        </td>
         <td><form th:action="@{/historico/{id}/excluir(id=${c.id})}" method="post"><button class="del" onclick="return confirm('Excluir?')">×</button></form></td>
       </tr>
     </table>

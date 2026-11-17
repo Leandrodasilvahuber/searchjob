@@ -60,18 +60,17 @@ class PortaisEIaRepoTest extends BaseIT {
         kv.put(KvRepo.CONFIG, "fallback_zai", "false");
         provedores.semear(kv);
         List<IaProvedorRepo.Provedor> ps = provedores.todos();
-        assertEquals(List.of("OpenRouter", "Z.ai", "xAI"), ps.stream().map(IaProvedorRepo.Provedor::nome).toList());
+        assertEquals(List.of("OpenRouter", "Z.ai"), ps.stream().map(IaProvedorRepo.Provedor::nome).toList());
         assertEquals("sk-or", ps.get(0).chave());
         assertEquals(List.of("a", "b"), ps.get(0).modelos());
         assertEquals(10, ps.get(0).tentativas());
         assertFalse(ps.get(1).ativo(), "fallback_zai=false vira Z.ai inativa");
-        assertFalse(ps.get(2).utilizavel(), "xAI sem chave fica fora do fallback");
         assertEquals("", kv.get(KvRepo.CONFIG, "openrouter_chave", ""));
         assertEquals("x", kv.get(KvRepo.CONFIG, "fallback_zai", "x"));
         String noBanco = jdbc.sql("SELECT chave_cifrada FROM ia_provedor WHERE nome = 'OpenRouter'").query(String.class).single();
         assertFalse(noBanco.contains("sk-or"));
         provedores.semear(kv);
-        assertEquals(3, provedores.todos().size(), "só semeia com a tabela vazia");
+        assertEquals(2, provedores.todos().size(), "só semeia com a tabela vazia");
         assertTrue(provedores.resumos().get(0).temChave());
     }
 }

@@ -519,6 +519,7 @@ public class Orquestrador {
         String ultimoMotivo = null;
         int repetidos = 0;
         String prefixo = null; // motivo de a vaga ser pulada sem a decisão do usuário
+        situacoes.iniciarVaga();
         while (true) {
             try {
                 d = driver.candidatar(v, cv.get(), kv.booleano(KvRepo.CONFIG, "dry_run", true), () -> rodando); // lê a cada tentativa: o checkbox vale na hora
@@ -568,6 +569,7 @@ public class Orquestrador {
             }
             registrar("retomando: " + rotulo);
         }
+        candidaturas.gravarRespostas(id, situacoes.respondidas()); // o que foi perguntado e respondido fica no Histórico
         if (pulouChamado) {
             if (ehLogin(d.motivo())) {
                 bloqueados.add(driver.nome());

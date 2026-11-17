@@ -96,7 +96,7 @@ public class IaProvedorRepo {
     }
 
     /**
-     * Tabela vazia: cria OpenRouter, Z.ai e xAI, trazendo URL, chave, modelos e prazos que estavam na config
+     * Tabela vazia: cria OpenRouter e Z.ai, trazendo URL, chave, modelos e prazos que estavam na config
      * (openrouter_*, zai_*, fallback_zai) e apagando essas chaves de lá.
      */
     @Transactional
@@ -110,7 +110,6 @@ public class IaProvedorRepo {
                 0, true, 3500, 180, 10);
         importar(kv, "zai", "Z.ai", "https://api.z.ai/api/paas/v4/chat/completions", zaiChave, "glm-4.5-flash",
                 1, kv.booleano(KvRepo.CONFIG, "fallback_zai", true), 2000, 300, 5);
-        importar(kv, "xai", "xAI", "https://api.x.ai/v1/chat/completions", "", "", 2, true, 1000, 180, 1);
         kv.remover(KvRepo.CONFIG, "fallback_zai");
     }
 

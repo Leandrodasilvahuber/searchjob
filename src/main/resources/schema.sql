@@ -35,6 +35,15 @@ CREATE TABLE IF NOT EXISTS candidatura (
   descricao TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_cand_url ON candidatura(url);
+-- perguntas do formulário da vaga e o que foi respondido (aparecem no Histórico)
+CREATE TABLE IF NOT EXISTS candidatura_resposta (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  candidatura_id INTEGER NOT NULL,
+  pergunta TEXT NOT NULL,
+  resposta TEXT NOT NULL DEFAULT '',
+  origem TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_cand_resp ON candidatura_resposta(candidatura_id);
 CREATE TABLE IF NOT EXISTS texto_gerado (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   portal TEXT,

@@ -1,6 +1,7 @@
 package com.huber.searchjob.engine;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.huber.searchjob.db.CandidaturaRepo;
 import com.huber.searchjob.db.Cv;
 import com.huber.searchjob.db.KvRepo;
 import com.huber.searchjob.db.Situacao;
@@ -15,8 +16,10 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
@@ -76,6 +79,8 @@ public class SituacaoService {
     private final Aviso aviso;
     private final TextoGeradoRepo textos;
 
+    /** Perguntas respondidas na vaga em andamento, pela pergunta (a tentativa seguinte troca a resposta da anterior). */
+    private final Map<String, CandidaturaRepo.Resposta> respondidas = Collections.synchronizedMap(new LinkedHashMap<>());
     private volatile Espera esperando;
     private volatile boolean pularEspera;
 
@@ -190,7 +195,35 @@ public class SituacaoService {
         ia.esquecerModelo();
         Resultado r = resolverPergunta(portal, pergunta, contextoVaga, cv, areaDeTexto, textoDoLimite(limite), continuar);
         EventoJson.pergunta(portal, contextoVaga, pergunta, areaDeTexto, r, System.currentTimeMillis() - inicio, ia.ultimoModelo());
+        anotar(pergunta, r);
         return r;
+    }
+
+    /** Começa uma vaga: esquece as perguntas respondidas na anterior. */
+    public void iniciarVaga() {
+        respondidas.clear();
+    }
+
+    /** Perguntas e respostas da vaga em andamento, para o Histórico. */
+    public List<CandidaturaRepo.Resposta> respondidas() {
+        synchronized (respondidas) {
+            return new ArrayList<>(respondidas.values());
+        }
+    }
+
+    private void anotar(String pergunta, Resultado r) {
+        String texto = pergunta.startsWith(Checkboxes.MARCADOR) ? pergunta.substring(Checkboxes.MARCADOR.length()) : pergunta;
+        int opcoes = texto.lastIndexOf(" [opções: ");
+        if (opcoes >= 0 && texto.endsWith("]")) texto = texto.substring(0, opcoes);
+        // RG e CPF não ficam em texto puro no histórico (como no eventos.jsonl)
+        String resposta = r.resposta() == null ? "" : pedeDocumento(texto) ? "[documento omitido]" : r.resposta();
+        String origem = switch (r.tipo()) {
+            case APLICADA -> "automatica";
+            case CONFIRMADA_PELO_USUARIO, RESPONDIDA_PELO_USUARIO -> "usuario";
+            case SEM_RESPOSTA -> "sem_resposta";
+            case SENSIVEL -> "sensivel";
+        };
+        respondidas.put(texto, new CandidaturaRepo.Resposta(texto, resposta, origem));
     }
 
     private Resultado resolverPergunta(String portal, String pergunta, String contextoVaga, Cv cv, boolean areaDeTexto,
