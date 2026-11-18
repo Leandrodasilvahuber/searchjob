@@ -80,6 +80,9 @@ final class Checkboxes {
         for (Grupo g : ler(d)) {
             if (g.pergunta.isBlank())
                 return new Desfecho(Status.PRECISA_USUARIO, "pergunta de caixas de seleção ilegível (opções: " + g.opcoes + ")");
+            if (Radios.opcoesRepetidas(g.opcoes))
+                return new Desfecho(Status.PRECISA_USUARIO, "opções repetidas, não sei qual é qual: " + g.pergunta
+                        + " (opções: " + g.opcoes + ")");
             List<String> ordenadas = new ArrayList<>(g.opcoes);
             Collections.sort(ordenadas);
             if (Texto.perguntaEmIngles(g.pergunta)) return new Desfecho(Status.PULADA, "vaga em inglês: " + g.pergunta);
