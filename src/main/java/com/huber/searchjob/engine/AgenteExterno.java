@@ -390,9 +390,8 @@ public class AgenteExterno {
         rolar(d, el);
         // "você será redirecionado ao site da empresa" (Gupy e outros) em alert/confirm: aceita sem travar o Selenium
         // e bloqueia a janela nativa de escolher arquivo (clique na área de "anexar foto/CV"): ela trava o Firefox inteiro
-        ((JavascriptExecutor) d).executeScript("window.alert=function(){};window.confirm=function(){return true;};"
-                + "if(!window.__sjArquivo){window.__sjArquivo=1;document.addEventListener('click',function(e){"
-                + "if(e.target&&e.target.type==='file')e.preventDefault();},true);}");
+        ((JavascriptExecutor) d).executeScript("window.alert=function(){};window.confirm=function(){return true;};");
+        PortalWebDriver.bloquearJanelaDeArquivo(d);
         if ("file".equals(el.getAttribute("type"))) return "clicar " + e.id() + ": campo de arquivo, use anexar_cv";
         try {
             el.click();

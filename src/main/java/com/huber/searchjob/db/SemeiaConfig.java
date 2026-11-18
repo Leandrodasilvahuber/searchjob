@@ -43,6 +43,9 @@ public class SemeiaConfig implements ApplicationRunner {
         padrao(KvRepo.DADO, "disponibilidade_inicio", "Imediata.");
         padrao(KvRepo.PREF, Localidade.PRESENCIAL, Localidade.PRESENCIAL_PADRAO);
         padrao(KvRepo.PREF, Localidade.HIBRIDO, Localidade.HIBRIDO_PADRAO);
+        padrao(KvRepo.PREF, "somente_remoto", "sim");
+        padrao(KvRepo.PREF, "salario_minimo", "2000");
+        padrao(KvRepo.PREF, "junior_stacks", com.huber.searchjob.engine.FiltroVaga.JUNIOR_STACKS_PADRAO);
         kv.remover(KvRepo.CONFIG, "relatorio_desktop");
         prompts.semear(provedores.todos().stream().flatMap(p -> p.modelos().stream()).distinct().toList());
     }

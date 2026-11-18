@@ -126,6 +126,47 @@ public abstract class PortalWebDriver implements PortalDriver {
         }
     }
 
+    /**
+     * Desafio que pede ação (checkbox do reCAPTCHA v2, hCaptcha, Turnstile) visível na página. O selo do reCAPTCHA
+     * invisível (v3, canto da tela) não conta: ele está em quase todo formulário e passa sozinho.
+     */
+    static boolean captchaVisivel(WebDriver d) {
+        try {
+            Object r = ((JavascriptExecutor) d).executeScript("""
+                    return Array.prototype.some.call(document.querySelectorAll(
+                      "iframe[src*='recaptcha'],iframe[src*='hcaptcha'],iframe[src*='challenges.cloudflare.com'],iframe[title*='challenge' i]"),
+                      function(f){var s=f.src||'';if(s.indexOf('size=invisible')>=0)return false;
+                        var r=f.getBoundingClientRect(),st=getComputedStyle(f);
+                        return r.width>30&&r.height>30&&st.visibility!=='hidden'&&st.display!=='none'&&st.opacity!=='0';});""");
+            return Boolean.TRUE.equals(r);
+        } catch (WebDriverException e) {
+            return false;
+        }
+    }
+
+    /**
+     * Impede a janela nativa de escolher arquivo: clicar num botão "Enviar currículo"/"Anexar" que dispara o
+     * input file abre o seletor do sistema, que trava o Firefox inteiro até alguém fechar. O anexo do CV é feito
+     * com sendKeys direto no input, que não passa por aqui. Vale até a página trocar: chame a cada passo.
+     */
+    static void bloquearJanelaDeArquivo(WebDriver d) {
+        try {
+            ((JavascriptExecutor) d).executeScript(BLOQUEAR_ARQUIVO);
+        } catch (WebDriverException e) {
+            // página trocando: o próximo passo instala de novo
+        }
+    }
+
+    static final String BLOQUEAR_ARQUIVO = """
+            if(!window.__sjArquivo){window.__sjArquivo=1;
+              var ehArq=function(e){return e&&e.tagName==='INPUT'&&String(e.type).toLowerCase()==='file';};
+              var P=HTMLInputElement.prototype,clk=P.click;
+              P.click=function(){if(ehArq(this))return;return clk.apply(this,arguments);};
+              if(P.showPicker){var sp=P.showPicker;P.showPicker=function(){if(ehArq(this))return;return sp.apply(this,arguments);};}
+              document.addEventListener('click',function(e){var t=e.target;
+                var l=t&&t.closest&&t.closest('label');
+                if(ehArq(t)||(l&&ehArq(l.control)))e.preventDefault();},true);}""";
+
     static boolean textoDeDesafio(String corpo) {
         for (String s : new String[] {"captcha", "security check", "just a moment", "verify you are human",
                 "nao sou um robo", "confirme que voce e humano", "verifique se voce e humano", "verifique que voce e humano",
@@ -373,6 +414,14 @@ public abstract class PortalWebDriver implements PortalDriver {
             if (corpo.contains("captcha") || corpo.contains("security check") || corpo.contains("just a moment")
                     || corpo.contains("verifique que voce e humano") || corpo.contains("verificacao de seguranca"))
                 return new Desfecho(Status.PRECISA_USUARIO, "CAPTCHA/verificação em " + nome());
+            // o checkbox "não sou um robô" fica num iframe, fora do texto: sem isto o robô seguia clicando em
+            // "Enviar currículo" por baixo do desafio e abria a janela de escolher arquivo
+            if (captchaVisivel(d)) {
+                for (int i = 0; i < 15 && captchaVisivel(d); i++) pausa(1000);
+                if (captchaVisivel(d))
+                    return new Desfecho(Status.PRECISA_USUARIO, "CAPTCHA/verificação em " + nome() + " (\"não sou um robô\")");
+            }
+            bloquearJanelaDeArquivo(d);
             if (d.findElements(By.cssSelector("input[type=password]")).stream().anyMatch(WebElement::isDisplayed))
                 return new Desfecho(Status.PRECISA_USUARIO, "login necessário em " + nome());
             Optional<Desfecho> especial = casoEspecial(d, corpo);
@@ -697,6 +746,7 @@ public abstract class PortalWebDriver implements PortalDriver {
         int campos = camposVisiveis(d);
         for (boolean real : new boolean[] {false, true}) {
             for (WebElement b : acharTodos(d, botoesAbertura())) {
+                bloquearJanelaDeArquivo(d);
                 try {
                     ((JavascriptExecutor) d).executeScript("arguments[0].scrollIntoView({block:'center'})", b);
                     if (real) b.click();

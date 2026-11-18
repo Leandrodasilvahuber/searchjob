@@ -69,4 +69,42 @@ class FiltroEscolhaTest extends BaseIT {
         assertEquals("Leandro_Huber_CV_Sistemas_Distribuidos",
                 escolha.escolher(vaga("Tech Lead Node", "typescript", hoje)).orElseThrow().nome());
     }
+
+    private Vaga vaga(String cargo, String modalidade, String local, String desc) {
+        return new Vaga("Catho", "1", "Acme", cargo, "https://x", local, modalidade, null, desc);
+    }
+
+    @Test
+    void somenteRemotoDescartaPresencialEHibrido() {
+        kv.put(KvRepo.PREF, "somente_remoto", "sim");
+        assertTrue(filtro.motivoLocal(vaga("Dev Java", "remote", "SP", "")).isEmpty());
+        assertTrue(filtro.motivoLocal(vaga("Dev Java", "", "Home Office", "")).isEmpty());
+        assertTrue(filtro.motivoLocal(vaga("Dev Java", "", "São Paulo", "Trabalho 100% remoto")).isEmpty());
+        assertTrue(filtro.motivoLocal(vaga("Dev Java", "presencial", "Salvador BA", "")).isPresent());
+        assertTrue(filtro.motivoLocal(vaga("Dev Java", "híbrido", "Salvador BA", "pode ser remoto às sextas")).isPresent());
+        assertTrue(filtro.motivoLocal(vaga("Dev Java", "", "São Paulo", "Venha trabalhar conosco")).isPresent());
+    }
+
+    @Test
+    void salarioMinimo() {
+        kv.put(KvRepo.PREF, "salario_minimo", "2000");
+        assertTrue(filtro.motivoSalario(vaga("Dev", "", "", "R$ 1.706,34 por mês")).isPresent());
+        assertTrue(filtro.motivoSalario(vaga("Dev", "", "", "De R$ 1.500 a R$ 2.500")).isEmpty());
+        assertTrue(filtro.motivoSalario(vaga("Dev", "", "", "A partir de R$ 5.000,00 + VR R$ 600")).isEmpty());
+        assertTrue(filtro.motivoSalario(vaga("Dev", "", "", "A combinar")).isEmpty());
+        assertTrue(filtro.motivoSalario(vaga("Dev", "", "", "R$ 25 por hora")).isEmpty());
+    }
+
+    @Test
+    void juniorSoComJavaPythonOuGo() {
+        kv.put(KvRepo.PREF, "excluir_titulos", "estagio,junior,jr");
+        kv.put(KvRepo.PREF, "junior_stacks", FiltroVaga.JUNIOR_STACKS_PADRAO);
+        assertTrue(filtro.motivoTitulo(vaga("Desenvolvedor Java Júnior", "", "", "")).isEmpty());
+        assertTrue(filtro.motivoTitulo(vaga("Dev Go Jr", "", "", "")).isEmpty());
+        assertTrue(filtro.motivoTitulo(vaga("Desenvolvedor Júnior", "", "", "Stack: Python e Django")).isEmpty());
+        assertTrue(filtro.motivoTitulo(vaga("Desenvolvedor PHP Júnior", "", "", "go live em março")).isPresent());
+        assertTrue(filtro.motivoTitulo(vaga("Desenvolvedor JavaScript Jr", "", "", "")).isPresent());
+        assertTrue(filtro.motivoTitulo(vaga("Desenvolvedor Pleno PHP", "", "", "")).isEmpty());
+        assertTrue(filtro.motivoTitulo(vaga("Estágio em Java", "", "", "")).isPresent());
+    }
 }

@@ -21,7 +21,9 @@ class FiltroTituloTest {
         FiltroVaga f = new FiltroVaga(kv);
         assertEquals("título excluído (estagiario)", f.motivoTitulo(vaga("Estagiário")).orElse(""));
         assertEquals("título excluído (jovem aprendiz)", f.motivoTitulo(vaga("Programa Jovem Aprendiz - Sul")).orElse(""));
-        assertEquals("título excluído (jr)", f.motivoTitulo(vaga("Backend Java/Kotlin Jr | IBBA")).orElse(""));
+        when(kv.get(KvRepo.PREF, "junior_stacks", FiltroVaga.JUNIOR_STACKS_PADRAO)).thenReturn(FiltroVaga.JUNIOR_STACKS_PADRAO);
+        assertEquals("júnior fora de Java/Python/Go (junior_stacks)", f.motivoTitulo(vaga("Backend PHP Jr | IBBA")).orElse(""));
+        assertTrue(f.motivoTitulo(vaga("Backend Java/Kotlin Jr | IBBA")).isEmpty()); // júnior Java pode
         assertTrue(f.motivoTitulo(vaga("DEVELOPER JAVA (Pl, Sr & Spec)")).isEmpty());
         assertTrue(f.motivoTitulo(vaga("Desenvolvedor Full Stack Sênior")).isEmpty());
     }

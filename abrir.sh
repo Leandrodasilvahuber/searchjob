@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Atalho da Área de Trabalho: sobe o SearchJob v2 (porta 8788) só se ainda não estiver no ar e abre o navegador.
+# Atalho da Área de Trabalho: sobe o SearchJob v2 (porta 8788) só se ainda não estiver no ar e abre no navegador.
 PORTA=8788
 URL="http://localhost:$PORTA"
 DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -26,4 +26,4 @@ for _ in $(seq 1 90); do
   sleep 1
 done
 no_ar || { echo "SearchJob v2 não subiu; veja $LOG"; exit 1; }
-xdg-open "$URL" >/dev/null 2>&1 9>&- &
+nohup firefox "$URL" >/dev/null 2>&1 9>&- &

@@ -3,6 +3,8 @@ package com.huber.searchjob.engine;
 import com.huber.searchjob.db.KvRepo;
 import java.time.LocalDate;
 import java.util.Optional;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.springframework.stereotype.Component;
 
 /** Descartes objetivos feitos antes da IA (data e idioma). Devolve o motivo, ou vazio se a vaga passa. */
@@ -28,13 +30,74 @@ public class FiltroVaga {
      */
     public Optional<String> motivoLocal(Vaga v) {
         String t = " " + Texto.normalizar(nvl(v.modalidade()) + " " + nvl(v.local()) + " " + nvl(v.cargo())) + " ";
-        if (t.contains(" remot") || t.contains(" remote ") || t.contains(" home office ")) return Optional.empty();
+        if (remota(t)) return Optional.empty();
         boolean presencial = t.contains(" presencial ") || t.contains(" on site ") || t.contains(" onsite ");
         boolean hibrido = t.contains(" hibrid") || t.contains(" hybrid ");
+        if (somenteRemoto()) {
+            // modalidade/local sem "remoto": vale a descrição, desde que o cartão não diga presencial/híbrido
+            if (!presencial && !hibrido && remota(" " + Texto.normalizar(nvl(v.descricao())) + " ")) return Optional.empty();
+            return Optional.of("não é remota (somente_remoto)");
+        }
         if (!presencial && !hibrido) return Optional.empty();
         String uf = Localidade.estado(nvl(v.local()));
         if (uf == null || Localidade.de(kv).aceita(uf, hibrido)) return Optional.empty();
         return Optional.of((hibrido ? "híbrido" : "presencial") + " fora da região aceita (" + v.local().trim() + ")");
+    }
+
+    /** Preferência {@code somente_remoto} ("sim" liga): presencial e híbrido são descartados em qualquer estado. */
+    public boolean somenteRemoto() {
+        return Texto.normalizar(kv.get(KvRepo.PREF, "somente_remoto", "sim")).matches("sim|s|true|1");
+    }
+
+    private static boolean remota(String t) {
+        return t.contains(" remot") || t.contains(" remote ") || t.contains(" home office ") || t.contains(" homeoffice ")
+                || t.contains(" 100% remot") || t.contains(" anywhere ");
+    }
+
+    private static final Pattern REAIS = Pattern.compile("r\\$\\s*(\\d{1,3}(?:\\.\\d{3})+|\\d+)(?:,\\d{1,2})?(\\s*mil\\b|\\s*k\\b)?");
+
+    /**
+     * Salário escrito na vaga abaixo de {@code salario_minimo} (padrão 2000): vale o maior valor em R$ da vaga
+     * (faixa "R$ 1.500 a R$ 2.500" passa). Valor abaixo de R$ 300 é por hora/dia ou benefício e não conta. Vaga sem
+     * salário escrito passa ("a combinar").
+     */
+    public Optional<String> motivoSalario(Vaga v) {
+        int minimo = kv.inteiro(KvRepo.PREF, "salario_minimo", 2000);
+        if (minimo <= 0) return Optional.empty();
+        Long maior = maiorValor(nvl(v.cargo()) + " " + nvl(v.descricao()));
+        if (maior == null || maior >= minimo) return Optional.empty();
+        return Optional.of("salário abaixo de R$ " + minimo + " (R$ " + maior + ")");
+    }
+
+    static Long maiorValor(String texto) {
+        Matcher m = REAIS.matcher(texto.toLowerCase());
+        Long maior = null;
+        while (m.find()) {
+            long valor = Long.parseLong(m.group(1).replace(".", ""));
+            if (m.group(2) != null) valor *= 1000;
+            if (valor >= 300 && (maior == null || valor > maior)) maior = valor;
+        }
+        return maior;
+    }
+
+    /** Padrão de {@code junior_stacks}: júnior só entra com uma destas linguagens no título ou na descrição. */
+    public static final String JUNIOR_STACKS_PADRAO = "java,python,golang,go";
+
+    private static boolean ehTermoJunior(String termo) {
+        String t = Texto.normalizar(termo);
+        return t.equals("junior") || t.equals("jr");
+    }
+
+    /** Vaga júnior com uma das {@code junior_stacks}; "go" sozinho só vale no título (na descrição é "go live"...). */
+    public boolean juniorPermitida(Vaga v) {
+        String stacks = kv.get(KvRepo.PREF, "junior_stacks", JUNIOR_STACKS_PADRAO);
+        for (String termo : (stacks == null ? JUNIOR_STACKS_PADRAO : stacks).split(",")) {
+            String t = termo.trim();
+            if (t.isEmpty()) continue;
+            if (Texto.contemPalavra(nvl(v.cargo()), t)) return true;
+            if (!Texto.normalizar(t).equals("go") && Texto.contemPalavra(nvl(v.descricao()), t)) return true;
+        }
+        return false;
     }
 
     private static String nvl(String s) {
@@ -48,7 +111,12 @@ public class FiltroVaga {
     public Optional<String> motivoTitulo(Vaga v) {
         for (String termo : kv.get(KvRepo.PREF, "excluir_titulos", "").split(",")) {
             String t = termo.trim();
-            if (!t.isEmpty() && Texto.contemPalavra(nvl(v.cargo()), t)) return Optional.of("título excluído (" + t + ")");
+            if (t.isEmpty() || !Texto.contemPalavra(nvl(v.cargo()), t)) continue;
+            if (ehTermoJunior(t)) {
+                if (juniorPermitida(v)) continue;
+                return Optional.of("júnior fora de Java/Python/Go (junior_stacks)");
+            }
+            return Optional.of("título excluído (" + t + ")");
         }
         return Optional.empty();
     }
@@ -57,7 +125,7 @@ public class FiltroVaga {
     public static final String EXIGIR_TITULOS_PADRAO = "desenvolvedor,desenvolvedora,developer,dev,programador,programadora,"
             + "software,arquiteto,arquiteta,architect,full stack,fullstack,backend,back end,frontend,front end,"
             + "tech lead,techlead,lider tecnico,lider de desenvolvimento,analista de sistemas,analista de desenvolvimento,"
-            + "desenvolvimento de sistemas,java,php,node,nodejs,react,laravel,vue,javascript,typescript";
+            + "desenvolvimento de sistemas,java,php,node,nodejs,react,laravel,vue,javascript,typescript,python,golang";
 
     /** Padrão de {@code excluir_cargos}: "programador" de indústria, logística ou manutenção, não de software. */
     public static final String EXCLUIR_CARGOS_PADRAO = "pcp,pcm,cnc,cam,cad,clp,plc,escala,producao,usinagem,torno,"
