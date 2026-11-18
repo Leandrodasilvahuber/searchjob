@@ -85,13 +85,6 @@ public class AgenteExterno {
                 els = ler(d);
             }
             String texto = textoDaPagina(d);
-            String urlPasso = d.getCurrentUrl();
-            String textoBaixo = Texto.normalizar(texto);
-            if (urlPasso != null && urlPasso.contains("indeed.com") && urlPasso.contains("/viewjob?")
-                    && !textoBaixo.contains("candidatura simplificada") && !textoBaixo.contains("indeed apply")
-                    && els.stream().noneMatch(e -> e.tipo().equals("button") || e.tipo().equals("link"))) {
-                return new Desfecho(Status.PULADA, "vaga sem candidatura simplificada no Indeed");
-            }
             String assinatura = d.getCurrentUrl() + "|" + texto.hashCode() + "|" + els.hashCode();
             parados = assinatura.equals(anterior) ? parados + 1 : 0;
             anterior = assinatura;

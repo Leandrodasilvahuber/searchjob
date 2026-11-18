@@ -129,13 +129,14 @@ public class IndeedDriver extends PortalWebDriver {
     protected Optional<Desfecho> casoEspecial(WebDriver d, String corpo) {
         Optional<Desfecho> captcha = desafioNaCandidatura(d);
         if (captcha.isPresent()) return captcha;
-        boolean simplificada = !d.findElements(By.cssSelector("#indeedApplyButton, [id*=indeedApply], button[aria-label*='Candidatura simplificada' i]")).isEmpty()
-                || corpo.contains("candidatura simplificada") || corpo.contains("indeed apply");
+        boolean simplificada = !d.findElements(By.cssSelector("#indeedApplyButton, [id*=indeedApply], button[aria-label*='Candidatura simplificada' i], [data-tn-element='indeedApplyButton']")).isEmpty()
+                || corpo.contains("candidatura simplificada") || corpo.contains("indeed apply")
+                || corpo.contains("candidate-se agora") || corpo.contains("candidatar-se agora");
         boolean externa = corpo.contains("candidate se no site da empresa") || corpo.contains("candidatar se no site da empresa")
-                || corpo.contains("apply on company site");
-        if (externa && !simplificada) return Optional.of(new Desfecho(Status.PULADA, "fora do fluxo Indeed: vaga externa — site da empresa"));
-        if (String.valueOf(d.getCurrentUrl()).contains("/viewjob?") && !simplificada && !externa
-                && d.findElements(By.cssSelector("#indeedApplyButton, [id*=indeedApply], button[aria-label*='Candidatura simplificada' i]")).isEmpty())
+                || corpo.contains("apply on company site") || corpo.contains("apply on employer site");
+        if (externa && !simplificada)
+            return Optional.of(new Desfecho(Status.PULADA, "vaga externa — candidatura apenas no site da empresa"));
+        if (String.valueOf(d.getCurrentUrl()).contains("/viewjob?") && !simplificada)
             return Optional.of(new Desfecho(Status.PULADA, "vaga sem candidatura simplificada no Indeed"));
         return Optional.empty();
     }
