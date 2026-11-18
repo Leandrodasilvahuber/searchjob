@@ -341,6 +341,66 @@ public class NavegadorFirefox {
         }
     }
 
+    /** Leituras seguidas da janela manual já fora da verificação. */
+    private int foraDoDesafio;
+
+    /**
+     * Detecta o fim do "não sou um robô" na janela manual do Firefox. Quando o título deixa de
+     * indicar desafio por 3 leituras seguidas, a sessão retoma sem exigir novo clique em Resolvido.
+     */
+    public synchronized boolean desafioManualPassou() {
+        if (!loginManual || chrome) return false;
+        String titulo = tituloJanelaManual();
+        if (titulo == null || titulo.isBlank()) {
+            foraDoDesafio = 0;
+            return false;
+        }
+        if (ehDesafio(titulo)) {
+            foraDoDesafio = 0;
+            return false;
+        }
+        return ++foraDoDesafio >= 2;
+    }
+
+    static boolean ehDesafio(String titulo) {
+        String t = Texto.normalizar(titulo);
+        return t.contains("um momento") || t.contains("just a moment") || t.contains("attention required")
+                || t.contains("não sou um robô") || t.contains("nao sou um robo")
+                || t.contains("confirme que voce e humano") || t.contains("verifique que voce e humano")
+                || t.contains("verificacao de seguranca") || t.contains("verify you are human")
+                || t.contains("additional verification required") || t.contains("captcha");
+    }
+
+    /** Obtém o título da janela do Firefox do perfil do robô via xdotool. */
+    private static String tituloJanelaManual() {
+        String perfil = Path.of(System.getProperty("searchjob.firefox-profile", "data/firefox-profile")).toAbsolutePath().toString();
+        try {
+            Process busca = new ProcessBuilder("xdotool", "search", "--name", "Mozilla Firefox")
+                    .redirectErrorStream(true).start();
+            List<String> janelas = new String(busca.getInputStream().readAllBytes()).lines().map(String::trim)
+                    .filter(s -> s.matches("\\d+")).toList();
+            busca.waitFor(3, TimeUnit.SECONDS);
+            for (String w : janelas) {
+                Process pid = new ProcessBuilder("xdotool", "getwindowpid", w).redirectErrorStream(true).start();
+                String p = new String(pid.getInputStream().readAllBytes()).trim();
+                pid.waitFor(3, TimeUnit.SECONDS);
+                if (!p.matches("\\d+")) continue;
+                boolean doRobo = ProcessHandle.of(Long.parseLong(p)).flatMap(h -> h.info().commandLine())
+                        .map(c -> c.contains(perfil)).orElse(false);
+                if (!doRobo) continue;
+                Process nome = new ProcessBuilder("xdotool", "getwindowname", w).redirectErrorStream(true).start();
+                String titulo = new String(nome.getInputStream().readAllBytes()).trim();
+                nome.waitFor(3, TimeUnit.SECONDS);
+                return titulo;
+            }
+        } catch (IOException e) {
+            return null;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        return null;
+    }
+
     public synchronized void fechar() {
         if (driver != null) {
             try {

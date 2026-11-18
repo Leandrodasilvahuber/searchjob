@@ -140,6 +140,8 @@ public class Orquestrador {
         boolean manual = janela != null && c.tipo().equals("LOGIN") && FabricaDrivers.loginForaDoRobo(c.portal());
         if (manual) janela.abrirLoginManual();
         else if (janela != null) janela.mostrar();
+        // "não sou um robô" na janela comum: quando ela sai da verificação, segue sozinho
+        BooleanSupplier passouDesafio = manual && c.motivo().contains("CAPTCHA") ? janela::desafioManualPassou : () -> false;
         registrar("aguardando", (c.tipo().equals("LOGIN")
                 ? "não logado em " + c.portal() + ", aguardando você entrar" : "vaga aguardando intervenção: pendência em " + c.portal())
                 + " (" + c.motivo() + ")", c.tipo());
@@ -155,7 +157,10 @@ public class Orquestrador {
                 String d = decisoes.poll(1, TimeUnit.SECONDS);
                 if (d != null) return d;
                 if (resolvido.getAsBoolean()) return "continuar";
-                aCadaSegundo.run();
+                if (passouDesafio.getAsBoolean()) {
+                    registrar(c.portal() + ": verificação concluída na janela do " + janela.nome() + " — seguindo");
+                    return "continuar";
+                }
             }
             return "pular";
         } catch (InterruptedException e) {
@@ -170,7 +175,7 @@ public class Orquestrador {
     }
 
     private static boolean pedeLogin(String motivo) {
-        return motivo.contains("login") && !motivo.toLowerCase().contains("captcha") && !externo(motivo);
+        return ehLogin(motivo);
     }
 
     /** Antes de chamar você para entrar: se a aba não está numa tela de login, abre a do portal. */
@@ -311,6 +316,12 @@ public class Orquestrador {
 
     private static boolean ehLogin(String motivo) {
         return (motivo.contains("login") || motivo.toLowerCase().contains("captcha")) && !externo(motivo);
+    }
+
+    private static boolean ehCaptcha(String motivo) {
+        String t = Texto.normalizar(motivo);
+        return t.contains("captcha") || t.contains("nao sou um robo") || t.contains("verificacao")
+                || t.contains("security check") || t.contains("verify you are human") || t.contains("challenge");
     }
 
     /** Chamado do site da empresa (Full search): sempre ação manual no Firefox, mesmo falando de login ou CAPTCHA. */
@@ -562,7 +573,9 @@ public class Orquestrador {
             }
             if (login) garantirTelaDeLogin(driver);
             String decisao = aguardar(new Chamado(tipo, driver.nome(), rotulo, motivo), () -> { },
-                    pendencia > 0 ? () -> situacoes.pendenciaFechada(pendencia) : () -> false);
+                    pendencia > 0 ? () -> situacoes.pendenciaFechada(pendencia)
+                            : ehCaptcha(d.motivo()) ? () -> !driver.pedeCaptcha()
+                            : () -> false);
             if ("pular".equals(decisao)) {
                 pulouChamado = true;
                 break;

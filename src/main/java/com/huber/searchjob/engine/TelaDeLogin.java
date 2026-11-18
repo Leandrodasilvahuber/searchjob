@@ -78,11 +78,25 @@ public final class TelaDeLogin {
     /** True quando a página (depois de enviar o login) mostra CAPTCHA/reCAPTCHA. */
     public static boolean pedeCaptcha(WebDriver d) {
         try {
-            // Cloudflare Turnstile (Gupy) e reCAPTCHA desenham o desafio dentro de um iframe: o texto não aparece no body
-            if (!d.findElements(By.cssSelector("iframe[src*='challenges.cloudflare.com'], .cf-turnstile, "
-                    + "iframe[src*='recaptcha/api2/bframe'], iframe[title*='challenge' i]")).isEmpty()) return true;
-            String t = d.findElement(By.tagName("body")).getText().toLowerCase();
-            return t.contains("captcha") || t.contains("verify you are human") || t.contains("não sou um robô");
+            // reCAPTCHA v2, hCaptcha e Cloudflare Turnstile podem usar iframe ou um elemento da página.
+            if (!d.findElements(By.cssSelector(
+                    "iframe[src*='challenges.cloudflare.com'],"
+                    + "iframe[src*='recaptcha'],"
+                    + "iframe[src*='hcaptcha'],"
+                    + "iframe[title*='challenge' i],"
+                    + "iframe[title*='captcha' i],"
+                    + ".cf-turnstile,[data-sitekey],[class*='g-recaptcha' i],[class*='h-captcha' i],"
+                    + "#challenge-form,#challenge-running,#captcha,.captcha")).isEmpty()) return true;
+            String titulo = Texto.normalizar(d.getTitle());
+            if (titulo.contains("um momento") || titulo.contains("just a moment")
+                    || titulo.contains("attention required") || titulo.contains("verify you are human")
+                    || titulo.contains("captcha") || titulo.contains("nao sou um robo")
+                    || titulo.contains("confirme que voce e humano") || titulo.contains("verificacao de seguranca")) return true;
+            String t = Texto.normalizar(d.findElement(By.tagName("body")).getText());
+            return t.contains("captcha") || t.contains("security check")
+                    || t.contains("verify you are human") || t.contains("nao sou um robo")
+                    || t.contains("confirme que voce e humano") || t.contains("verifique que voce e humano")
+                    || t.contains("verificacao de seguranca") || t.contains("additional verification required");
         } catch (WebDriverException e) {
             return false;
         }
