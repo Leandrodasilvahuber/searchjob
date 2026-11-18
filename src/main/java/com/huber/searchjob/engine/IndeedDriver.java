@@ -133,7 +133,10 @@ public class IndeedDriver extends PortalWebDriver {
                 || corpo.contains("candidatura simplificada") || corpo.contains("indeed apply");
         boolean externa = corpo.contains("candidate se no site da empresa") || corpo.contains("candidatar se no site da empresa")
                 || corpo.contains("apply on company site");
-        if (externa && !simplificada) return Optional.of(new Desfecho(Status.PULADA, MOTIVO_EXTERNA + ": site da empresa"));
+        if (externa && !simplificada) return Optional.of(new Desfecho(Status.PULADA, "fora do fluxo Indeed: vaga externa — site da empresa"));
+        if (String.valueOf(d.getCurrentUrl()).contains("/viewjob?") && !simplificada && !externa
+                && d.findElements(By.cssSelector("#indeedApplyButton, [id*=indeedApply], button[aria-label*='Candidatura simplificada' i]")).isEmpty())
+            return Optional.of(new Desfecho(Status.PULADA, "vaga sem candidatura simplificada no Indeed"));
         return Optional.empty();
     }
 

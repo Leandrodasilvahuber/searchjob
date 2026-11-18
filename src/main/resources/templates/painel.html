@@ -20,27 +20,8 @@
     <a th:href="@{/pendencias}">abrir pendências</a>
   </div>
   <div id="hero" class="card hero" th:classappend="${estado.rodando} ? 'on'">
-    <div class="pista" aria-hidden="true">
-      <div class="anda"><div class="pula">
-        <svg class="cv" viewBox="0 0 60 82" width="50" height="68">
-          <line class="perna p1" x1="23" y1="62" x2="23" y2="78"/>
-          <line class="perna p2" x1="37" y1="62" x2="37" y2="78"/>
-          <path class="folha" d="M8 4h32l12 12v46H8z"/>
-          <path class="dobra" d="M40 4v12h12"/>
-          <g class="olhos"><circle cx="23" cy="25" r="2.6"/><circle cx="37" cy="25" r="2.6"/></g>
-          <path class="dorme" d="M20 25h6M34 25h6"/>
-          <circle class="bochecha" cx="17" cy="31" r="2.6"/><circle class="bochecha" cx="43" cy="31" r="2.6"/>
-          <path class="boca" d="M26 31q4 4 8 0"/>
-          <path class="linhas" d="M16 42h28M16 48h22M16 54h26"/>
-        </svg>
-        <span class="zz">z<small>z</small></span>
-      </div></div>
-      <svg class="empresa" viewBox="0 0 40 48" width="40" height="48"><path d="M6 46V6h20v40M26 20h8v26M2 46h36"/><path d="M12 14h3M19 14h3M12 22h3M19 22h3M12 30h3M19 30h3"/></svg>
-    </div>
     <div class="row">
       <form id="f-iniciar" th:action="@{/iniciar}" method="post" th:hidden="${estado.rodando}" onsubmit="return iaOk()"><button>▶ Iniciar busca</button></form>
-      <form id="f-full" th:action="@{/iniciar-full}" method="post" th:hidden="${estado.rodando}" onsubmit="return iaOk()"
-            title="Todos os portais, incluindo as vagas com candidatura no site da empresa: a IA preenche até o fim e cria conta quando o site pede"><button>▶ Full search</button></form>
       <form id="f-parar" th:action="@{/parar}" method="post" th:hidden="${!estado.rodando}"><button class="del">■ Parar</button></form>
       <button type="button" id="b-teste" class="sec">Testar textos</button>
       <span class="tag" id="estado" th:text="${estado.rodando} ? 'rodando' : 'parado'">parado</span>
@@ -290,7 +271,6 @@
       const e = r.estado;
       $('estado').textContent = e.rodando ? 'rodando' : 'parado';
       $('f-iniciar').hidden = e.rodando;
-      $('f-full').hidden = e.rodando;
       $('f-parar').hidden = !e.rodando;
       document.querySelectorAll('.portais-busca input[type=checkbox]').forEach(c => c.disabled = e.rodando);
       $('msg').textContent = e.mensagem;

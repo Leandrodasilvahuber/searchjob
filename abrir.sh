@@ -1,29 +1,48 @@
 #!/usr/bin/env bash
-# Atalho da Área de Trabalho: sobe o SearchJob v2 (porta 8788) só se ainda não estiver no ar e abre no navegador.
+# Atalho da Área de Trabalho: sobe o SearchJob v2 (porta 8788) e abre no Firefox.
 PORTA=8788
 URL="http://localhost:$PORTA"
 DIR="$(cd "$(dirname "$0")" && pwd)"
 LOG="$DIR/data/servidor.log"
+LOCK="${XDG_RUNTIME_DIR:-/tmp}/searchjob-v2-abrir.lock"
 
-# clique duplo (ou vários cliques): só a primeira execução segue; as outras saem sem abrir outro navegador
-exec 9>"${XDG_RUNTIME_DIR:-/tmp}/searchjob-v2-abrir.lock"
-flock -n 9 || { echo "Já estou abrindo o SearchJob v2."; exit 0; }
+mkdir -p "$DIR/data"
 
-no_ar() { curl -s -o /dev/null --max-time 2 "$URL/"; }
+exec 9>"$LOCK"
+if ! flock -n 9; then
+  exit 0
+fi
+
+no_ar() {
+  curl -fsS --max-time 2 "$URL/" >/dev/null 2>&1
+}
 
 if no_ar; then
   echo "SearchJob v2 já está no ar."
-elif pgrep -f "searchjob-v2.*spring-boot:run|SearchJobApplication --server.port=$PORTA" >/dev/null; then
-  echo "SearchJob v2 está subindo, aguardando..."
 else
-  mkdir -p "$DIR/data"
-  (cd "$DIR" && nohup mvn -q spring-boot:run -Dspring-boot.run.arguments=--server.port=$PORTA >"$LOG" 2>&1 9>&- &)
-  echo "Subindo o SearchJob v2..."
+  if pgrep -f "spring-boot:run.*--server.port=$PORTA|SearchJobApplication.*--server.port=$PORTA" >/dev/null; then
+    echo "SearchJob v2 está subindo, aguardando..."
+  else
+    (
+      cd "$DIR" || exit 1
+      export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
+      export PATH="$JAVA_HOME/bin:$PATH"
+      exec setsid nohup mvn -q spring-boot:run "-Dspring-boot.run.arguments=--server.port=$PORTA" \
+        >"$LOG" 2>&1 </dev/null
+    ) &
+    echo "Subindo o SearchJob v2..."
+  fi
+
+  for _ in $(seq 1 90); do
+    no_ar && break
+    sleep 1
+  done
+
+  if ! no_ar; then
+    echo "SearchJob v2 não subiu; veja $LOG" >&2
+    exit 1
+  fi
 fi
 
-for _ in $(seq 1 90); do
-  no_ar && break
-  sleep 1
-done
-no_ar || { echo "SearchJob v2 não subiu; veja $LOG"; exit 1; }
-nohup firefox "$URL" >/dev/null 2>&1 9>&- &
+exec 9>&-
+setsid firefox --new-window "$URL" >/tmp/searchjob-v2-firefox.log 2>&1 </dev/null &
