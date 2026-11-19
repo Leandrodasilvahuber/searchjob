@@ -279,8 +279,12 @@ public abstract class PortalWebDriver implements PortalDriver {
         this.externo = agente;
     }
 
+    /** Log da sessão (troca de CV); null até o Orquestrador chamar {@link #observar}. */
+    private Consumer<String> log;
+
     @Override
     public void observar(Consumer<String> log) {
+        this.log = log;
         if (externo != null) externo.observar(log);
     }
 
@@ -426,6 +430,11 @@ public abstract class PortalWebDriver implements PortalDriver {
                 return new Desfecho(Status.PRECISA_USUARIO, "login necessário em " + nome());
             Optional<Desfecho> especial = casoEspecial(d, corpo);
             if (especial.isPresent()) return especial.get();
+            if (trocaCvNaInscricao()) { // o CV marcado no portal pode ser o do outro sistema: confere e troca
+                TrocaCv.Resultado troca = TrocaCv.garantir(d, cv, dryRun);
+                if (!troca.ok()) return new Desfecho(Status.PULADA, "CV: " + troca.mensagem());
+                if (troca.mensagem() != null && log != null) log.accept(nome() + ": " + troca.mensagem());
+            }
 
             Desfecho r = preencherCampos(d, contexto, cv, continuar);
             if (r != null) return r;

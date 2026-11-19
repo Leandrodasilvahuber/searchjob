@@ -155,4 +155,9 @@ public class IndeedDriver extends PortalWebDriver {
     protected String[] textosSucesso() {
         return new String[] {"candidatura foi enviada", "sua candidatura foi enviada", "application has been submitted", "candidatura enviada"};
     }
+
+    @Override
+    public boolean trocaCvNaInscricao() {
+        return true;
+    }
 }

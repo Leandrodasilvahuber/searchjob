@@ -150,4 +150,9 @@ public class LinkedInDriver extends PortalWebDriver {
     protected String[] textosBloqueio() {
         return new String[] {"esta vaga nao esta mais aceitando candidaturas", "no longer accepting applications"};
     }
+
+    @Override
+    public boolean trocaCvNaInscricao() {
+        return true;
+    }
 }

@@ -34,6 +34,14 @@ public interface PortalDriver {
         return true;
     }
 
+    /**
+     * True se o portal deixa escolher o CV na inscrição (LinkedIn, Indeed): o robô confere e troca pelo CV deste sistema
+     * antes de enviar ({@link TrocaCv}).
+     */
+    default boolean trocaCvNaInscricao() {
+        return false;
+    }
+
     /** True se a aba aberta é uma tela de login (do portal, LinkedIn ou Google). Portal sem navegador: true (nada a abrir). */
     default boolean telaDeLoginAberta() {
         return true;
