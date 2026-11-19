@@ -335,16 +335,32 @@ public class GupyDriver implements PortalDriver {
      * com {@code sendKeys} chegou a levar 2 minutos numa página pesada. Se o valor não grudar, digita.
      */
     private static void escrever(WebDriver d, WebElement el, String valor) {
+        // resposta curta: digita de verdade. Só o valor por JS ficava na tela sem o React registrar ("4" com "Obrigatório")
+        if (valor.length() <= 120) {
+            try {
+                ((JavascriptExecutor) d).executeScript("arguments[0].scrollIntoView({block:'center'})", el);
+                el.clear();
+                el.sendKeys(valor);
+                if (valor.equals(valor(el))) return;
+            } catch (WebDriverException e) {
+                // cai no JavaScript abaixo
+            }
+        }
         try {
             ((JavascriptExecutor) d).executeScript(
                     "var e=arguments[0];e.scrollIntoView({block:'center'});e.focus();"
                             + "var set=Object.getOwnPropertyDescriptor(Object.getPrototypeOf(e),'value').set;set.call(e,arguments[1]);"
                             + "e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));"
-                            + "e.dispatchEvent(new Event('blur',{bubbles:true}));", el, valor);
-            if (valor.equals(valor(el))) return;
+                            + "e.dispatchEvent(new FocusEvent('focusout',{bubbles:true}));", el, valor);
+            if (valor.equals(valor(el))) {
+                // uma tecla real (espaço + apagar) para o React do Gupy registrar o valor escrito por JS
+                el.sendKeys(" ", org.openqa.selenium.Keys.BACK_SPACE);
+                return;
+            }
         } catch (WebDriverException e) {
             // cai no teclado abaixo
         }
+        el.clear();
         el.sendKeys(valor);
     }
 
