@@ -63,6 +63,7 @@ public final class LoginAutomatico {
     public static boolean entrarSozinho(PortalDriver driver, WebDriver d, Credenciais credenciais, BiConsumer<String, String> log) {
         boolean soLinkedin = driver.loginSoPeloLinkedin();
         int cliquesLinkedin = 0;
+        boolean tentouGoogle = false;
         for (int tela = 0; tela < 8; tela++) {
             String site = Credenciais.chaveDoSite(d.getCurrentUrl());
             boolean noLinkedin = "linkedin".equals(site);
@@ -80,6 +81,18 @@ public final class LoginAutomatico {
                         + (cliquesLinkedin > 1 ? " de novo (o portal recusou a volta do LinkedIn; tentativa " + cliquesLinkedin + ")" : ""));
                 if (voltouLogado(driver, d, log)) return true;
                 continue; // caiu na tela de login do LinkedIn: a próxima volta preenche
+            }
+            // REGRA: sem LinkedIn mesmo rolando até o fim (Catho, Indeed), entra com a conta Google do .env
+            Optional<String> google = credenciais.email("google");
+            String senhaGoogle = credenciais.de("google").map(Credenciais.Login::senha).orElse(null);
+            if (soLinkedin && !noLinkedin && cliquesLinkedin == 0 && !tentouGoogle && google.isPresent()) {
+                tentouGoogle = true;
+                if (entrarComGoogle(d, google.get(), senhaGoogle)) {
+                    log.accept("info", driver.nome() + ": sem botão do LinkedIn — entrei com a conta Google");
+                    if (voltouLogado(driver, d, log)) return true;
+                    log.accept("info", driver.nome() + ": o Google não entrou — " + TelaDeLogin.diagnostico(d));
+                    break;
+                }
             }
             if (soLinkedin && !noLinkedin) { // nunca o e-mail/senha do portal
                 log.accept("info", driver.nome() + (cliquesLinkedin > 0 ? ": o LinkedIn não entrou — " + TelaDeLogin.diagnostico(d)
@@ -173,10 +186,14 @@ public final class LoginAutomatico {
     /** Clica em "Entrar com LinkedIn" se a tela oferece (Sólides); true se clicou. */
     public static boolean entrarComLinkedin(WebDriver d) {
         JavascriptExecutor js = (JavascriptExecutor) d;
-        // o botão "LinkedIn" fica abaixo do formulário (Gupy: "Ou entrar com"): rola a tela até o fim antes de procurar
-        js.executeScript("window.scrollTo(0, document.body.scrollHeight)");
-        dormir(1000);
+        // REGRA: o botão "LinkedIn" fica abaixo do formulário ("Ou entrar com"), fora da tela. Sem rolar o robô nunca
+        // acha. Rola em passos a página E cada painel com rolagem própria (modal, coluna do formulário), procurando a cada passo
         WebElement b = botaoSocial(d, "linkedin");
+        for (int passo = 1; b == null && passo <= 8; passo++) {
+            rolarParaBaixo(js, passo);
+            dormir(700);
+            b = botaoSocial(d, "linkedin");
+        }
         if (b == null) return false;
         js.executeScript("arguments[0].scrollIntoView({block:'center'})", b);
         dormir(500);
@@ -195,6 +212,170 @@ public final class LoginAutomatico {
         }
         dormir(6000);
         return true;
+    }
+
+    /**
+     * "Continuar com o Google" (botão comum ou o iframe do Google Identity, como no Indeed). Na escolha de conta (na
+     * aba ou em popup), clica na conta {@code email} e em Continuar/Permitir; se o Google pedir a senha, digita
+     * {@code senha} (do .env, pode ser null) uma vez. Confirmação em 2 etapas: devolve false (só você). O Google pode
+     * recusar login em navegador com porta de depuração: aí o Orquestrador recomeça o portal no Firefox.
+     */
+    public static boolean entrarComGoogle(WebDriver d, String email, String senha) {
+        JavascriptExecutor js = (JavascriptExecutor) d;
+        String principal = d.getWindowHandle();
+        var antes = d.getWindowHandles();
+        WebElement b = botaoSocial(d, "google");
+        for (int passo = 1; b == null && passo <= 8 && iframeGoogle(d) == null; passo++) {
+            rolarParaBaixo(js, passo);
+            dormir(700);
+            b = botaoSocial(d, "google");
+        }
+        try {
+            if (b != null) {
+                js.executeScript("arguments[0].scrollIntoView({block:'center'})", b);
+                dormir(500);
+                try {
+                    b.click();
+                } catch (WebDriverException e) {
+                    js.executeScript("arguments[0].click()", b);
+                }
+            } else {
+                WebElement f = iframeGoogle(d);
+                if (f == null) return false;
+                js.executeScript("arguments[0].scrollIntoView({block:'center'})", f);
+                d.switchTo().frame(f);
+                try {
+                    List<WebElement> alvo = d.findElements(By.cssSelector("[role=button], button, div[tabindex]"));
+                    if (alvo.isEmpty()) return false;
+                    alvo.get(0).click();
+                } finally {
+                    d.switchTo().defaultContent();
+                }
+            }
+        } catch (WebDriverException e) {
+            return false;
+        }
+        // popup do Google ou redirecionamento na própria aba
+        boolean popup = false;
+        for (int i = 0; i < 20; i++) {
+            dormir(500);
+            var agora = new java.util.HashSet<>(d.getWindowHandles());
+            agora.removeAll(antes);
+            if (!agora.isEmpty()) {
+                d.switchTo().window(agora.iterator().next());
+                popup = true;
+                break;
+            }
+            if (String.valueOf(d.getCurrentUrl()).contains("accounts.google.com")) break;
+        }
+        boolean ok = false;
+        try {
+            ok = escolherContaGoogle(d, email, senha);
+        } catch (WebDriverException e) {
+            ok = popup; // o popup fechou no meio da leitura: o Google terminou
+        } finally {
+            // volta sempre para a aba do portal: sem isso o driver fica preso no popup morto
+            if (popup) {
+                try {
+                    for (int i = 0; i < 20 && d.getWindowHandles().size() > antes.size(); i++) dormir(500); // fecha sozinho
+                    if (d.getWindowHandles().size() > antes.size() && !d.getWindowHandle().equals(principal)) d.close();
+                } catch (WebDriverException ignorado) {
+                    // já fechou
+                }
+                d.switchTo().window(principal);
+            }
+        }
+        dormir(3000);
+        return ok;
+    }
+
+    /** O iframe do botão "Continuar com o Google" (Google Identity Services), visível; null se não há. */
+    private static WebElement iframeGoogle(WebDriver d) {
+        for (WebElement f : d.findElements(By.cssSelector("iframe[src*='accounts.google.com/gsi/button']")))
+            if (TelaDeLogin.visivelComTamanho(f)) return f;
+        return null;
+    }
+
+    /** Nas telas do Google: clica na conta e em Continuar/Permitir até sair do Google; false se pediu senha/confirmação. */
+    private static boolean escolherContaGoogle(WebDriver d, String email, String senha) {
+        String alvo = email.toLowerCase(java.util.Locale.ROOT);
+        boolean digitouSenha = false;
+        for (int i = 0; i < 30; i++) {
+            String url;
+            try {
+                url = String.valueOf(d.getCurrentUrl());
+            } catch (WebDriverException e) {
+                return true; // o popup fechou: o Google terminou
+            }
+            if (!url.contains("accounts.google.com")) return true;
+            WebElement campoSenha = visivel(d, CAMPO_SENHA);
+            if (campoSenha != null) {
+                if (senha == null || digitouSenha) return false; // sem senha no .env ou recusada: só você
+                digitar(campoSenha, senha);
+                enviar(d, campoSenha);
+                digitouSenha = true;
+                dormir(4000);
+                continue;
+            }
+            if (url.contains("/challenge/")) return false; // 2 etapas: só você
+            boolean clicou = false;
+            for (WebElement e : d.findElements(By.cssSelector("[data-email], [data-identifier], div[role=link], li[role=link]"))) {
+                try {
+                    String t = (e.getAttribute("data-email") + " " + e.getAttribute("data-identifier") + " " + e.getText()).toLowerCase();
+                    if (e.isDisplayed() && t.contains(alvo)) {
+                        e.click();
+                        clicou = true;
+                        break;
+                    }
+                } catch (WebDriverException ignorado) {
+                    // tela trocando
+                }
+            }
+            if (!clicou) {
+                for (WebElement e : d.findElements(By.cssSelector("button, [role=button]"))) {
+                    try {
+                        String t = Texto.normalizar(e.getText());
+                        if (e.isDisplayed() && (" " + t + " ").matches(".* (continuar|continue|permitir|allow|proxima|next) .*")) {
+                            e.click();
+                            clicou = true;
+                            break;
+                        }
+                    } catch (WebDriverException ignorado) {
+                        // tela trocando
+                    }
+                }
+            }
+            WebElement campoEmail = visivel(d, "input[type=email]");
+            if (!clicou && campoEmail != null) { // conta fora do perfil: digita o e-mail uma vez
+                String jaDigitado = campoEmail.getAttribute("value");
+                if (jaDigitado != null && !jaDigitado.isEmpty()) return false; // já digitou e não avançou
+                digitar(campoEmail, email);
+                enviar(d, campoEmail);
+            }
+            dormir(1500);
+        }
+        return false;
+    }
+
+    /**
+     * Rola para baixo a janela e todo elemento com rolagem própria: um oitavo da altura por passo e, no último, até o fim
+     * (botões que só aparecem com a rolagem, lazy-load).
+     */
+    static void rolarParaBaixo(JavascriptExecutor js, int passo) {
+        try {
+            js.executeScript("""
+                    var p=arguments[0],fim=p>=8;
+                    function rola(e,alt){e.scrollTop=fim?alt:Math.min(alt,Math.max(e.scrollTop,alt*p/8));}
+                    var r=document.scrollingElement||document.documentElement;
+                    window.scrollTo(0,fim?r.scrollHeight:Math.max(window.scrollY,r.scrollHeight*p/8));
+                    document.querySelectorAll('*').forEach(function(e){
+                      if(e.scrollHeight>e.clientHeight+20){var o=getComputedStyle(e).overflowY;
+                        if(o==='auto'||o==='scroll'||o==='overlay')rola(e,e.scrollHeight);}
+                    });
+                    """, passo);
+        } catch (WebDriverException e) {
+            // página trocando: o próximo passo tenta de novo
+        }
     }
 
     /** {usuário, senha} digitados agora nos campos visíveis, null onde não há; para salvar o login que você fez à mão. */

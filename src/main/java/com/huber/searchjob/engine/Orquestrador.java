@@ -47,6 +47,8 @@ public class Orquestrador {
     public record Chamado(String tipo, String portal, String vaga, String motivo) {}
 
     private static final long BIP_A_CADA_MS = 10_000;
+    /** Vezes que o CAPTCHA da busca pode voltar seguido (passou na janela comum, o robô cai nele de novo) antes de pular o portal. */
+    private static final int MAX_DESAFIOS_SEGUIDOS = 2;
     private volatile Chamado chamado;
     /** Motivo de a sessão ter parado sozinha (o painel mostra num alert); vazio se não houve. */
     private volatile String alerta = "";
@@ -61,8 +63,38 @@ public class Orquestrador {
     private final Deque<Evento> log = new ArrayDeque<>();
     private Thread thread;
     private final Set<String> bloqueados = new HashSet<>();
-    /** Firefox da sessão em andamento (null parado): o botão "Navegador oculto" do painel vale na hora. */
+    /** Chrome da sessão em andamento (null parado). */
     private volatile NavegadorFirefox navegador;
+    /** Firefox de reserva: portal que travou no Chrome recomeça nele (aberto só quando algum portal precisa). */
+    private volatile NavegadorFirefox navegadorFirefox;
+    /** Portais que já recomeçaram no Firefox nesta sessão. */
+    private final Set<String> noFirefox = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    /** A sessão em andamento é Full search: o driver de reserva no Firefox é criado igual. */
+    private volatile boolean sessaoFull;
+    /** Nome do portal (como o driver mostra) → chave na fábrica. */
+    private final Map<String, String> chaveDoPortal = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** Navegador em que o portal roda: o Chrome, ou o Firefox para quem travou no Chrome. */
+    private NavegadorFirefox navegadorDe(String portal) {
+        NavegadorFirefox f = navegadorFirefox;
+        return f != null && portal != null && noFirefox.contains(portal) ? f : navegador;
+    }
+
+    /** O portal travou no Chrome (login ou busca): recria o driver dele no Firefox. Vazio se já está no Firefox. */
+    private synchronized Optional<PortalDriver> paraFirefox(PortalDriver driver, String porque) {
+        if (noFirefox.contains(driver.nome())) return Optional.empty();
+        if (navegadorFirefox == null) {
+            navegadorFirefox = new NavegadorFirefox();
+        }
+        String chave = chaveDoPortal.getOrDefault(driver.nome(), driver.nome().toLowerCase(java.util.Locale.ROOT));
+        Optional<PortalDriver> novo = sessaoFull ? fabrica.criarFull(chave, navegadorFirefox) : fabrica.criar(chave, navegadorFirefox);
+        novo.ifPresent(n -> {
+            noFirefox.add(driver.nome());
+            n.observar(this::registrar);
+            registrar(driver.nome() + ": " + porque + " — recomeçando no Firefox");
+        });
+        return novo;
+    }
 
     public Orquestrador(KvRepo kv, CandidaturaRepo candidaturas, CvRepo cvs, FiltroVaga filtro, EscolhaCv escolhaCv,
                         SituacaoService situacoes, IaClient ia, CvContexto cvContexto, Aviso aviso,
@@ -102,12 +134,6 @@ public class Orquestrador {
         return e == null ? null : new Chamado("PENDENCIA", e.portal(), "", e.pergunta().replace(Checkboxes.MARCADOR, "") + " — responda em Pendências");
     }
 
-    /** Liga/desliga o navegador oculto da sessão em andamento (o kv já foi gravado pelo painel). */
-    public void navegadorOculto(boolean ligado) {
-        NavegadorFirefox n = navegador;
-        if (n != null) n.ocultar(ligado);
-    }
-
     /** Decisão do usuário para o chamado aberto: "continuar" (já logou/resolveu) ou "pular". */
     public void decidir(String decisao) {
         if (chamado == null && "pular".equals(decisao)) situacoes.pularEspera();
@@ -134,8 +160,8 @@ public class Orquestrador {
         }
         decisoes.clear();
         chamado = c;
-        // login/CAPTCHA/ação manual se resolvem na janela do Firefox: com o navegador oculto, ela aparece agora
-        NavegadorFirefox janela = c.tipo().equals("PENDENCIA") ? null : navegador;
+        // login/CAPTCHA/ação manual se resolvem na janela do navegador: ela vem para a frente
+        NavegadorFirefox janela = c.tipo().equals("PENDENCIA") ? null : navegadorDe(c.portal());
         // Indeed: login e CAPTCHA vão num navegador comum, sem automação (o Cloudflare barra o do robô)
         boolean manual = janela != null && c.tipo().equals("LOGIN") && FabricaDrivers.loginForaDoRobo(c.portal());
         if (manual) janela.abrirLoginManual();
@@ -170,7 +196,6 @@ public class Orquestrador {
             chamado = null;
             aviso.silenciar(); // resolveu (você entrou, Resolvido ou Pular): a música para na hora
             if (manual) janela.fecharLoginManual();
-            else if (janela != null) janela.esconder();
         }
     }
 
@@ -190,49 +215,53 @@ public class Orquestrador {
     }
 
     /**
+     * Devolve o driver a usar (o do Firefox, se o portal recomeçou nele).
      * Ao trocar de portal, confere a sessão antes de buscar. Deslogado, deixa a tela de login aberta e chama você (bip
      * até Resolvido ou Pular). Pular bloqueia o portal nesta rodada. Na dúvida (a conferência falhou ou, depois
      * do Resolvido, ainda não confirma o login) também chama você: só segue sem confirmar no segundo Resolvido.
      */
-    private void conferirLogin(PortalDriver driver) {
+    private PortalDriver conferirLogin(PortalDriver driver) {
         registrar("trocando para " + driver.nome() + " — aguarde, conferindo o login");
         Boolean logado = driver.logado();
         if (logado == null) logado = driver.logado(); // falha passageira do navegador: confere de novo antes de chamar você
         if (Boolean.TRUE.equals(logado)) {
             registrar(driver.nome() + ": logado");
-            return;
+            return driver;
         }
         if (logado == null) registrar(driver.nome() + ": não consegui confirmar o login — " + driver.diagnostico());
         driver.abrirLogin(); // a conferência saiu da tela de login: volta para ela
-        if (entrarSozinho(driver)) return;
+        if (entrarSozinho(driver)) return driver;
+        // travou no Chrome: recomeça o portal no Firefox antes de chamar você
+        Optional<PortalDriver> ff = paraFirefox(driver, "o login sozinho não passou no Chrome");
+        if (ff.isPresent()) return conferirLogin(ff.get());
         garantirTelaDeLogin(driver);
         String motivo = driver.pedeCaptcha()
                 ? "o portal exige CAPTCHA: resolva e entre manualmente (marque \"lembrar-me\" para a sessão durar)"
-                : "a tela de login está aberta no Firefox: entre e clique em Resolvido (o login digitado fica salvo no .env)";
+                : "a tela de login está aberta no " + navegadorDe(driver.nome()).nome() + ": entre e clique em Resolvido (o login digitado fica salvo no .env)";
         motivo = (logado == null ? "não consegui confirmar se está logado em " : "não logado em ") + driver.nome() + " — " + motivo;
         Map<String, String[]> digitados = new HashMap<>();
         for (int vez = 1; ; vez++) {
             int[] foraDoLogin = {0, 0}; // {segundos fora da tela de login, já viu a tela de login}
             // entrou (você ou o LinkedIn redirecionou): segue sozinho, sem precisar clicar em Resolvido
-            String decisao = aguardar(new Chamado("LOGIN", driver.nome(), "início", motivo), () -> capturarLogin(digitados),
-                    () -> saiuDoLogin(foraDoLogin));
+            String decisao = aguardar(new Chamado("LOGIN", driver.nome(), "início", motivo), () -> capturarLogin(driver.nome(), digitados),
+                    () -> saiuDoLogin(driver.nome(), foraDoLogin));
             if ("pular".equals(decisao)) {
                 bloqueados.add(driver.nome());
                 registrar(driver.nome() + " pulado nesta rodada");
-                return;
+                return driver;
             }
             if (Boolean.TRUE.equals(driver.logado())) {
                 registrar(driver.nome() + ": logado");
                 salvarDigitados(digitados);
-                return;
+                return driver;
             }
             // a checagem pode errar: no segundo Resolvido segue de qualquer jeito, só avisa
             if (vez >= 2) {
                 registrar(driver.nome() + ": ainda não confirmei o login — seguindo porque você confirmou; se a candidatura pedir login, chamo de novo");
-                return;
+                return driver;
             }
             motivo = "ainda não consegui confirmar o login em " + driver.nome() + " (" + driver.diagnostico()
-                    + "). Confira na janela do Firefox; se já está logado, clique em Resolvido de novo para seguir";
+                    + "). Confira na janela do " + navegadorDe(driver.nome()).nome() + "; se já está logado, clique em Resolvido de novo para seguir";
         }
     }
 
@@ -241,8 +270,8 @@ public class Orquestrador {
      * CAPTCHA, na confirmação pelo celular ou na senha recusada: aí quem entra é você.
      */
     private boolean entrarSozinho(PortalDriver driver) {
-        NavegadorFirefox nav = navegador;
-        if (nav == null || FabricaDrivers.loginForaDoRobo(driver.nome())) return false;
+        NavegadorFirefox nav = navegadorDe(driver.nome());
+        if (nav == null) return false;
         try {
             if (LoginAutomatico.entrarSozinho(driver, nav.driver(), credenciais, (tipo, texto) -> registrar(tipo, texto, null)))
                 return true;
@@ -259,8 +288,8 @@ public class Orquestrador {
      * seguidos: o login terminou. Não chama {@code driver.logado()} aqui, porque ele navega e atrapalharia quem está
      * digitando; a confirmação vem logo depois, no fluxo normal do Resolvido.
      */
-    private boolean saiuDoLogin(int[] seguidos) {
-        NavegadorFirefox nav = navegador;
+    private boolean saiuDoLogin(String portal, int[] seguidos) {
+        NavegadorFirefox nav = navegadorDe(portal);
         if (nav == null || nav.emLoginManual()) return false; // Indeed: login na janela comum, você clica em Resolvido
         try {
             var d = nav.driver();
@@ -278,8 +307,8 @@ public class Orquestrador {
     }
 
     /** Enquanto você entra à mão: guarda o último usuário/senha digitados em cada site (salvos se o login confirmar). */
-    private void capturarLogin(Map<String, String[]> digitados) {
-        NavegadorFirefox nav = navegador;
+    private void capturarLogin(String portal, Map<String, String[]> digitados) {
+        NavegadorFirefox nav = navegadorDe(portal);
         if (nav == null || nav.emLoginManual()) return; // driver() reabriria o Firefox do robô por cima da janela comum
         try {
             var d = nav.driver();
@@ -398,9 +427,12 @@ public class Orquestrador {
             rodando = false;
             return;
         }
-        NavegadorFirefox navegador = new NavegadorFirefox();
-        navegador.ocultar(kv.booleano(KvRepo.CONFIG, "navegador_oculto", false));
+        // Chrome comum controlado só pela porta de depuração: o Cloudflare (Indeed e outros) barra o Firefox do Selenium
+        NavegadorFirefox navegador = NavegadorFirefox.chrome();
         this.navegador = navegador;
+        noFirefox.clear();
+        chaveDoPortal.clear();
+        sessaoFull = full;
         List<PortalDriver> drivers = new ArrayList<>();
         try {
             // portais fixos (os de Portais e IA, na ordem de lá); o login é feito por você, portal a portal
@@ -411,7 +443,10 @@ public class Orquestrador {
                     continue;
                 }
                 Optional<PortalDriver> d = full ? fabrica.criarFull(p.chave(), navegador) : fabrica.criar(p.chave(), navegador);
-                if (d.isPresent()) drivers.add(d.get());
+                if (d.isPresent()) {
+                    drivers.add(d.get());
+                    chaveDoPortal.put(d.get().nome(), p.chave());
+                }
                 else registrar("portal \"" + p.nome() + "\" ainda não é suportado — ignorado");
             }
             boolean dryRun = Boolean.parseBoolean(kv.get(KvRepo.CONFIG, "dry_run", "true"));
@@ -423,20 +458,36 @@ public class Orquestrador {
             Set<String> feitas = new HashSet<>();
             bloqueados.clear();
             candidaturas.urlsProcessadas(dryRun).forEach(u -> feitas.add(ChaveVaga.de(u)));
-            for (PortalDriver driver : drivers) {
+            for (int i = 0; i < drivers.size(); i++) {
                 if (!rodando) break;
-                conferirLogin(driver);
+                PortalDriver driver = conferirLogin(drivers.get(i));
+                drivers.set(i, driver);
+                boolean recomecar = false; // travou no Chrome na busca: o portal recomeça no Firefox
                 int novas = 0; // o limite de vagas novas vale por portal, somando todos os termos
                 for (String termo : kv.get(KvRepo.PREF, "termos", "").split(",")) {
-                    if (!rodando || termo.isBlank() || bloqueados.contains(driver.nome()) || novas >= max) continue;
+                    if (recomecar || !rodando || termo.isBlank() || bloqueados.contains(driver.nome()) || novas >= max) continue;
                     registrar(driver.nome() + ": buscando \"" + termo.trim() + "\"");
                     List<Vaga> vagas = null;
+                    int desafios = 0; // CAPTCHA que volta logo depois de passar na janela comum
                     while (vagas == null) {
                         try {
                             vagas = driver.buscar(termo.trim(), max + candidaturas.contarProcessadas(driver.nome(), dryRun)); // o limite vale para vagas novas
                         } catch (Exception e) {
                             registrar("erro na busca (" + driver.nome() + "): " + e.getMessage());
                             if (e.getMessage() == null || !(e.getMessage().contains("CAPTCHA") || e.getMessage().contains("LOGIN necessário"))) break;
+                            if (e.getMessage().contains("CAPTCHA") && ++desafios > MAX_DESAFIOS_SEGUIDOS) {
+                                Optional<PortalDriver> ff = paraFirefox(driver, "a verificação \"não sou um robô\" voltou "
+                                        + MAX_DESAFIOS_SEGUIDOS + " vezes seguidas no Chrome");
+                                if (ff.isPresent()) {
+                                    drivers.set(i, ff.get());
+                                    recomecar = true;
+                                    break;
+                                }
+                                registrar(driver.nome() + ": a verificação \"não sou um robô\" voltou " + MAX_DESAFIOS_SEGUIDOS
+                                        + " vezes seguidas no navegador do robô — portal fora desta rodada, seguindo para o próximo");
+                                bloqueados.add(driver.nome());
+                                break;
+                            }
                             if (e.getMessage().contains("LOGIN necessário")) garantirTelaDeLogin(driver);
                             if ("pular".equals(aguardar(new Chamado("LOGIN", driver.nome(), "busca", e.getMessage())))) {
                                 bloqueados.add(driver.nome());
@@ -467,6 +518,7 @@ public class Orquestrador {
                     if (jaFeitas > 0) registrar(driver.nome() + ": " + jaFeitas + " de " + vagas.size()
                             + " vaga(s) de \"" + termo.trim() + "\" já estavam no histórico e foram ignoradas");
                 }
+                if (recomecar) i--; // o mesmo portal de novo, agora no Firefox
             }
             registrar("✨ terminei — " + processadas.get() + " processadas · " + enviadas.get() + " enviadas · "
                     + puladas.get() + " puladas · " + erros.get() + " erros");
@@ -480,6 +532,8 @@ public class Orquestrador {
             drivers.forEach(PortalDriver::fechar);
             navegador.fechar();
             this.navegador = null;
+            if (navegadorFirefox != null) navegadorFirefox.fechar();
+            navegadorFirefox = null;
             rodando = false;
         }
     }

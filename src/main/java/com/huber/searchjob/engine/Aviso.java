@@ -39,9 +39,27 @@ public class Aviso {
     private static final int TAXA = 22050;
 
     // frequências (Hz)
-    private static final double PAUSA = 0, G4 = 392.00, A4 = 440.00, B4 = 493.88, C5 = 523.25, D5 = 587.33,
-            E5 = 659.25, F5 = 698.46, G5 = 783.99, A5 = 880.00, B5 = 987.77, C6 = 1046.50, D6 = 1174.66, E6 = 1318.51,
-            F6 = 1396.91, E4 = 329.63, GS4 = 415.30, CS5 = 554.37, DS5 = 622.25, FS5 = 739.99, GS5 = 830.61;
+    private static final double PAUSA = 0;
+    private static final double G4 = 392.00;
+    private static final double A4 = 440.00;
+    private static final double B4 = 493.88;
+    private static final double C5 = 523.25;
+    private static final double D5 = 587.33;
+    private static final double E5 = 659.25;
+    private static final double F5 = 698.46;
+    private static final double G5 = 783.99;
+    private static final double A5 = 880.00;
+    private static final double B5 = 987.77;
+    private static final double C6 = 1046.50;
+    private static final double D6 = 1174.66;
+    private static final double E6 = 1318.51;
+    private static final double F6 = 1396.91;
+    private static final double E4 = 329.63;
+    private static final double GS4 = 415.30;
+    private static final double CS5 = 554.37;
+    private static final double DS5 = 622.25;
+    private static final double FS5 = 739.99;
+    private static final double GS5 = 830.61;
 
     // Melodias: pares {frequência, duração em ms}. Todas clássicas, de domínio público.
 

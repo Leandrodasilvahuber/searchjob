@@ -48,6 +48,11 @@ public class Credenciais {
         return email.isBlank() || senha.isBlank() ? Optional.empty() : Optional.of(new Login(email, senha));
     }
 
+    /** Só o e-mail do site (ex.: a conta Google, que entra sem senha porque a sessão do Google fica no perfil). */
+    public Optional<String> email(String site) {
+        return valor("SEARCHJOB_" + site.toUpperCase(Locale.ROOT) + "_EMAIL").filter(v -> !v.isBlank());
+    }
+
     /** Grava (ou troca) o login do site no .env, mantendo as outras linhas. */
     public synchronized void salvar(String site, String email, String senha) {
         String p = "SEARCHJOB_" + site.toUpperCase(Locale.ROOT) + "_";

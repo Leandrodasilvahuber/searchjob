@@ -57,7 +57,6 @@ public class PainelController {
         m.addAttribute("foraDaBusca", portais.foraDaBusca());
         m.addAttribute("dryRun", Boolean.parseBoolean(kv.get(KvRepo.CONFIG, "dry_run", "true")));
         m.addAttribute("naoInteragir", kv.booleano(KvRepo.CONFIG, "nao_interagir", false));
-        m.addAttribute("navegadorOculto", kv.booleano(KvRepo.CONFIG, "navegador_oculto", false));
         m.addAttribute("pendencias", pendencias());
         m.addAttribute("pagina", "painel");
         return "painel";
@@ -132,13 +131,6 @@ public class PainelController {
     @PostMapping("/naointeragir")
     public String naoInteragir(@RequestParam boolean ligado) {
         kv.put(KvRepo.CONFIG, "nao_interagir", String.valueOf(ligado));
-        return "redirect:/";
-    }
-
-    @PostMapping("/navegadoroculto")
-    public String navegadorOculto(@RequestParam boolean ligado) {
-        kv.put(KvRepo.CONFIG, "navegador_oculto", String.valueOf(ligado));
-        orq.navegadorOculto(ligado);
         return "redirect:/";
     }
 

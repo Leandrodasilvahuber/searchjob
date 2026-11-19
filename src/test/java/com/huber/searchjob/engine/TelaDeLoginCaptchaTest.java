@@ -17,8 +17,25 @@ class TelaDeLoginCaptchaTest {
         WebDriver d = mock(WebDriver.class);
         WebElement iframe = mock(WebElement.class);
         when(d.findElements(org.mockito.ArgumentMatchers.any(By.class))).thenReturn(List.of(iframe));
+        when(iframe.isDisplayed()).thenReturn(true);
+        when(iframe.getRect()).thenReturn(new org.openqa.selenium.Rectangle(0, 0, 78, 304));
 
         assertTrue(TelaDeLogin.pedeCaptcha(d));
+    }
+
+    @Test
+    void ignoraIFrameDeCaptchaInvisivel() {
+        // LinkedIn: reCAPTCHA Enterprise 0x0 em toda tela de login, sem pedir nada
+        WebDriver d = mock(WebDriver.class);
+        WebElement iframe = mock(WebElement.class);
+        WebElement body = mock(WebElement.class);
+        when(d.findElements(org.mockito.ArgumentMatchers.any(By.class))).thenReturn(List.of(iframe));
+        when(iframe.isDisplayed()).thenReturn(false);
+        when(d.getTitle()).thenReturn("Entrar | LinkedIn");
+        when(d.findElement(By.tagName("body"))).thenReturn(body);
+        when(body.getText()).thenReturn("E-mail ou telefone Senha Entrar");
+
+        org.junit.jupiter.api.Assertions.assertFalse(TelaDeLogin.pedeCaptcha(d));
     }
 
     @Test

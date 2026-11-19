@@ -13,8 +13,8 @@ import org.openqa.selenium.StaleElementReferenceException;
 import org.openqa.selenium.WebDriver;
 
 /**
- * Indeed: bloqueia HTTP simples (Cloudflare), então a busca roda no Firefox do robô. Login e "não sou um robô"
- * são feitos num Firefox comum, sem automação ({@link FabricaDrivers#loginForaDoRobo}).
+ * Indeed: bloqueia HTTP simples e o Firefox do Selenium (Cloudflare), então roda no Chrome do robô. Login e "não sou um robô"
+ * são feitos num Chrome comum, sem automação ({@link FabricaDrivers#loginForaDoRobo}).
  * Só candidata em "Candidatura simplificada"/Indeed Apply; vaga que leva ao site da empresa é pulada.
  */
 public class IndeedDriver extends PortalWebDriver {

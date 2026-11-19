@@ -74,6 +74,7 @@ class IaClientFallbackTest {
                     Thread.sleep(250);
                 }
             } catch (Exception ignorada) {
+                // o cliente desistiu da resposta lenta: é o que o teste quer
             }
             x.close();
         });

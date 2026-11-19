@@ -26,9 +26,12 @@ public interface PortalDriver {
         return false;
     }
 
-    /** True se o login automático do portal é só pelo botão "Entrar com LinkedIn", nunca pelo e-mail/senha do portal. */
+    /**
+     * True se o login automático do portal é só pelo botão "Entrar com LinkedIn", nunca pelo e-mail/senha do portal.
+     * Regra do Huber: todos os portais entram sempre pelo LinkedIn.
+     */
     default boolean loginSoPeloLinkedin() {
-        return false;
+        return true;
     }
 
     /** True se a aba aberta é uma tela de login (do portal, LinkedIn ou Google). Portal sem navegador: true (nada a abrir). */

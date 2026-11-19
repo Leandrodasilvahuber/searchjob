@@ -64,6 +64,17 @@ public final class TelaDeLogin {
         }
     }
 
+    /** Elemento na tela e maior que um pixel de rastreio (o widget do CAPTCHA tem pelo menos uns 30 px). */
+    static boolean visivelComTamanho(WebElement e) {
+        try {
+            if (!e.isDisplayed()) return false;
+            var r = e.getRect();
+            return r.getWidth() >= 30 && r.getHeight() >= 30;
+        } catch (WebDriverException ex) {
+            return false;
+        }
+    }
+
     /** Abre a tela de login do portal. Devolve false se o navegador falhou. */
     public static boolean abrirLogin(WebDriver d, String url) {
         try {
@@ -78,15 +89,17 @@ public final class TelaDeLogin {
     /** True quando a página (depois de enviar o login) mostra CAPTCHA/reCAPTCHA. */
     public static boolean pedeCaptcha(WebDriver d) {
         try {
-            // reCAPTCHA v2, hCaptcha e Cloudflare Turnstile podem usar iframe ou um elemento da página.
-            if (!d.findElements(By.cssSelector(
+            // reCAPTCHA v2, hCaptcha e Cloudflare Turnstile podem usar iframe ou um elemento da página. Só conta o que
+            // está visível e com tamanho: o LinkedIn (reCAPTCHA Enterprise) e outros deixam um iframe 0x0 em toda tela de login
+            if (d.findElements(By.cssSelector(
                     "iframe[src*='challenges.cloudflare.com'],"
                     + "iframe[src*='recaptcha'],"
                     + "iframe[src*='hcaptcha'],"
                     + "iframe[title*='challenge' i],"
                     + "iframe[title*='captcha' i],"
                     + ".cf-turnstile,[data-sitekey],[class*='g-recaptcha' i],[class*='h-captcha' i],"
-                    + "#challenge-form,#challenge-running,#captcha,.captcha")).isEmpty()) return true;
+                    + "#challenge-form,#challenge-running,#captcha,.captcha")).stream().anyMatch(TelaDeLogin::visivelComTamanho))
+                return true;
             String titulo = Texto.normalizar(d.getTitle());
             if (titulo.contains("um momento") || titulo.contains("just a moment")
                     || titulo.contains("attention required") || titulo.contains("verify you are human")

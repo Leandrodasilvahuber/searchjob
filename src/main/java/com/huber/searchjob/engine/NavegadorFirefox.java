@@ -53,34 +53,14 @@ public class NavegadorFirefox {
     public String nome() {
         return chrome ? "Chrome" : "Firefox";
     }
-    /** Navegador oculto (painel): a janela fica minimizada e só aparece quando o robô chama você. */
-    private volatile boolean oculto;
-
-    /** Liga/desliga o modo oculto; com o Firefox aberto, minimiza ou mostra a janela na hora. */
-    public synchronized void ocultar(boolean ligado) {
-        oculto = ligado;
-        if (ligado) esconder();
-        else mostrar();
-    }
-
     /** Traz a janela para a frente (login, CAPTCHA, ação manual). Janela morta não derruba o chamado. */
     public synchronized void mostrar() {
         if (driver == null) return;
         try {
-            driver.manage().window().maximize(); // restaura a janela minimizada
+            driver.manage().window().maximize();
             driver.switchTo().window(driver.getWindowHandle());
         } catch (WebDriverException e) {
             // sem janela para mostrar: o próximo driver() abre outra
-        }
-    }
-
-    /** Minimiza a janela de novo, se o modo oculto estiver ligado. */
-    public synchronized void esconder() {
-        if (driver == null || !oculto) return;
-        try {
-            driver.manage().window().minimize();
-        } catch (WebDriverException e) {
-            // sem janela para esconder
         }
     }
 
@@ -95,7 +75,6 @@ public class NavegadorFirefox {
         if (driver == null && chrome) {
             try {
                 driver = abrirChrome();
-                esconder();
             } catch (Exception e) {
                 fechar();
                 throw new IllegalStateException("Não foi possível abrir o Chrome: " + e.getMessage(), e);
@@ -124,7 +103,6 @@ public class NavegadorFirefox {
                     if (!liberarPerfil(perfil)) throw e;
                     driver = new FirefoxDriver(GeckoDriverService.createDefaultService(), o, cliente);
                 }
-                esconder();
             } catch (Exception e) {
                 throw new IllegalStateException("Não foi possível abrir o Firefox: " + e.getMessage(), e);
             }
@@ -204,6 +182,8 @@ public class NavegadorFirefox {
      */
     public synchronized void abrirLoginManual() {
         loginManual = true;
+        foraDoDesafio = 0;
+        abertoEm = System.currentTimeMillis();
         String url = "about:blank";
         if (driver != null) {
             try {
@@ -343,23 +323,35 @@ public class NavegadorFirefox {
 
     /** Leituras seguidas da janela manual já fora da verificação. */
     private int foraDoDesafio;
+    /** Quando a janela manual abriu: nos primeiros segundos o título ainda é o da aba carregando. */
+    private long abertoEm;
 
     /**
      * Detecta o fim do "não sou um robô" na janela manual do Firefox. Quando o título deixa de
      * indicar desafio por 3 leituras seguidas, a sessão retoma sem exigir novo clique em Resolvido.
      */
     public synchronized boolean desafioManualPassou() {
-        if (!loginManual || chrome) return false;
-        String titulo = tituloJanelaManual();
+        if (!loginManual) return false;
+        String titulo = tituloJanelaManual(chrome);
         if (titulo == null || titulo.isBlank()) {
             foraDoDesafio = 0;
             return false;
         }
-        if (ehDesafio(titulo)) {
+        // recém-aberta, a janela mostra "Mozilla Firefox" ou a URL antes do Cloudflare montar o desafio: não conta
+        if (ehDesafio(titulo) || !paginaCarregada(titulo) || System.currentTimeMillis() - abertoEm < 8000) {
             foraDoDesafio = 0;
             return false;
         }
-        return ++foraDoDesafio >= 2;
+        return ++foraDoDesafio >= 4;
+    }
+
+    /** Título de página de verdade (ex.: "Vagas de Full Stack | Indeed"), não o da aba vazia/carregando. */
+    static boolean paginaCarregada(String titulo) {
+        String t = titulo.replaceFirst("\\s*[—-]\\s*(Mozilla Firefox|Google Chrome|Chromium)\\s*$", "").trim();
+        if (t.isEmpty() || t.equalsIgnoreCase("Mozilla Firefox") || t.equalsIgnoreCase("Google Chrome")
+                || t.equalsIgnoreCase("Nova guia") || t.equalsIgnoreCase("Nova aba")
+                || t.equalsIgnoreCase("New Tab")) return false;
+        return !t.contains("://") && !t.matches("(?i)^[a-z0-9.-]+\\.[a-z]{2,}(/.*)?$");
     }
 
     static boolean ehDesafio(String titulo) {
@@ -371,11 +363,13 @@ public class NavegadorFirefox {
                 || t.contains("additional verification required") || t.contains("captcha");
     }
 
-    /** Obtém o título da janela do Firefox do perfil do robô via xdotool. */
-    private static String tituloJanelaManual() {
-        String perfil = Path.of(System.getProperty("searchjob.firefox-profile", "data/firefox-profile")).toAbsolutePath().toString();
+    /** Obtém o título da janela (Firefox ou Chrome) do perfil do robô via xdotool. */
+    private static String tituloJanelaManual(boolean chrome) {
+        String perfil = chrome
+                ? Path.of(System.getProperty("searchjob.chrome-profile", "data/chrome-profile")).toAbsolutePath().toString()
+                : Path.of(System.getProperty("searchjob.firefox-profile", "data/firefox-profile")).toAbsolutePath().toString();
         try {
-            Process busca = new ProcessBuilder("xdotool", "search", "--name", "Mozilla Firefox")
+            Process busca = new ProcessBuilder("xdotool", "search", "--name", chrome ? "Google Chrome|Chromium" : "Mozilla Firefox")
                     .redirectErrorStream(true).start();
             List<String> janelas = new String(busca.getInputStream().readAllBytes()).lines().map(String::trim)
                     .filter(s -> s.matches("\\d+")).toList();

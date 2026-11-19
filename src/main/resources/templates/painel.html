@@ -69,11 +69,6 @@
         <span><b>Não interagir</b><small>pula a vaga em vez de me chamar; só avisa para logar</small></span></label>
       <input type="hidden" name="ligado" id="ni" th:value="${naoInteragir}">
     </form>
-    <form th:action="@{/navegadoroculto}" method="post">
-      <label class="chave"><input type="checkbox" class="sw" th:checked="${navegadorOculto}" onchange="document.getElementById('no').value=this.checked; this.form.submit()">
-        <span><b>Navegador oculto</b><small>Firefox minimizado; aparece quando precisar de você</small></span></label>
-      <input type="hidden" name="ligado" id="no" th:value="${navegadorOculto}">
-    </form>
   </div>
   </div>
   <div id="sem-ia" class="modal" hidden>
