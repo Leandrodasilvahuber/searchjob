@@ -1,5 +1,6 @@
 package com.huber.searchjob.engine;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -24,5 +25,35 @@ class NavegadorFirefoxTest {
     @Test
     void perfilLivreNaoTemNadaParaLiberar(@TempDir Path perfil) {
         assertFalse(NavegadorFirefox.liberarPerfil(perfil));
+    }
+
+    @Test
+    void usaCopiaDoPerfilQuandoOChromeDoUsuarioExiste(@TempDir Path chrome) throws Exception {
+        Files.createDirectories(chrome.resolve("Default"));
+        System.setProperty("searchjob.chrome-origem", chrome.toString());
+        try {
+            assertTrue(NavegadorFirefox.usaPerfilDoUsuario());
+            assertTrue(NavegadorFirefox.perfilChrome().endsWith(Path.of("searchjob", "chrome")));
+        } finally {
+            System.clearProperty("searchjob.chrome-origem");
+        }
+    }
+
+    @Test
+    void voltaAoPerfilProprioSemChromeOuComPerfilForcado(@TempDir Path vazio) {
+        System.setProperty("searchjob.chrome-origem", vazio.toString());
+        try {
+            assertFalse(NavegadorFirefox.usaPerfilDoUsuario());
+            assertEquals(Path.of("data/chrome-profile").toAbsolutePath(), NavegadorFirefox.perfilChrome());
+        } finally {
+            System.clearProperty("searchjob.chrome-origem");
+        }
+        System.setProperty("searchjob.chrome-profile", vazio.toString());
+        try {
+            assertFalse(NavegadorFirefox.usaPerfilDoUsuario());
+            assertEquals(vazio, NavegadorFirefox.perfilChrome());
+        } finally {
+            System.clearProperty("searchjob.chrome-profile");
+        }
     }
 }

@@ -30,6 +30,18 @@ Pré-requisitos: Java 17, Maven, Firefox e `geckodriver` no PATH, `pdftotext` (p
 ./run.sh                 # sobe em http://localhost:8787
 ```
 
+### Executável e atalho na Área de Trabalho
+
+```bash
+./instalar.sh            # compila (com os testes de unidade) e instala
+./instalar.sh --sem-testes
+```
+
+Gera `~/.local/lib/searchjob-v2/searchjob.jar`, o comando `~/.local/bin/searchjob-v2` e o atalho **SearchJob v2**
+(ícone em `icone/searchjob-v2.svg`) na Área de Trabalho e no menu. O atalho roda o `abrir.sh`: sobe o jar na porta
+8788 (em ~10 s, sem compilar) e abre a tela no Firefox. Sem o jar instalado, o `abrir.sh` sobe pelo Maven. Depois de
+mudar o código, rode o `./instalar.sh` de novo para atualizar o executável.
+
 Para parar, use o botão **⏻ Encerrar serviço** no menu da tela. Ele para a sessão, fecha o Firefox do robô e derruba a
 JVM, liberando a memória. Para subir de novo, rode `./run.sh` outra vez.
 
@@ -203,6 +215,26 @@ O robô não entra sozinho nos portais. Ao trocar de portal ele confere a sessã
 Firefox do robô, toca o bip e espera você entrar e clicar em **Resolvido** (ou **Pular**). Marque "lembrar-me" para a
 sessão durar. O mesmo vale se o portal pedir login no meio da busca.
 
+### Chrome com as suas sessões
+
+Os portais que rodam no Chrome (via porta de depuração, CDP) não usam um perfil vazio: usam uma **cópia do seu perfil
+do Google Chrome**, então já entram logados onde você está logado no seu Chrome.
+
+- A cada execução do app, `~/.config/google-chrome/Default` é espelhado com `rsync -a --delete` para
+  `~/.cache/searchjob/chrome/` (mais o `Local State`). Ficam de fora caches, histórico e extensões; `IndexedDB`,
+  `Service Worker` e `File System` (uns 5,7 GB) só entram com `-Dsearchjob.chrome-completo=true`. Da segunda vez em
+  diante o rsync leva uma fração de segundo.
+- A cópia contorna dois bloqueios: o Chrome 136+ recusa a porta de depuração no perfil padrão, e o perfil fica
+  travado enquanto o seu Chrome está aberto (as travas `Singleton*` são apagadas da cópia).
+- Os cookies continuam válidos porque a chave deles fica no chaveiro do sistema (GNOME Keyring), não no perfil. Por
+  isso a cópia é aberta **sem** `--password-store=basic`. Com o chaveiro bloqueado, nenhum cookie é lido.
+- O Chrome do robô roda com `--disable-sync` e `--disable-extensions` e não mexe no seu Chrome.
+- Opções: `-Dsearchjob.chrome-origem` (pasta do Chrome), `-Dsearchjob.chrome-perfil` (padrão `Default`). Com
+  `-Dsearchjob.chrome-profile=<pasta>`, ou sem perfil do Chrome na máquina, volta ao perfil próprio do robô
+  (`data/chrome-profile`), onde você entra à mão.
+- Um login feito no seu Chrome depois que o app subiu só chega à cópia na próxima execução. Um login feito na janela
+  manual do robô vale até o app fechar.
+
 ## Segurança
 
 O app guarda CPF, nome da mãe, CVs e a chave da IA, e pode enviar candidaturas. Por isso:
@@ -217,6 +249,8 @@ O app guarda CPF, nome da mãe, CVs e a chave da IA, e pode enviar candidaturas.
   `data/cofre.key` (permissão 600), separada do banco. A senha nunca aparece na tela nem vai à IA. Quem já tem acesso
   à sua conta de usuário na máquina consegue ler a chave: não é proteção contra isso.
 - `data/` (banco, perfil do Firefox, logs) está no `.gitignore`.
+- `~/.cache/searchjob/chrome` é a cópia do seu perfil do Chrome, com as suas sessões logadas: trate como senha e
+  apague com `rm -rf ~/.cache/searchjob/chrome` quando não precisar mais.
 
 ## Dados e banco
 

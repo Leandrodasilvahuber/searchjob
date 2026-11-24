@@ -5,6 +5,8 @@ URL="http://localhost:$PORTA"
 DIR="$(cd "$(dirname "$0")" && pwd)"
 LOG="$DIR/data/servidor.log"
 LOCK="${XDG_RUNTIME_DIR:-/tmp}/searchjob-v2-abrir.lock"
+# executável gerado pelo ./instalar.sh; sem ele, sobe pelo Maven (mais lento, compila antes)
+JAR="$HOME/.local/lib/searchjob-v2/searchjob.jar"
 
 mkdir -p "$DIR/data"
 
@@ -20,13 +22,16 @@ no_ar() {
 if no_ar; then
   echo "SearchJob v2 já está no ar."
 else
-  if pgrep -f "spring-boot:run.*--server.port=$PORTA|SearchJobApplication.*--server.port=$PORTA" >/dev/null; then
+  if pgrep -f "spring-boot:run.*--server.port=$PORTA|SearchJobApplication.*--server.port=$PORTA|searchjob-v2/searchjob.jar.*--server.port=$PORTA" >/dev/null; then
     echo "SearchJob v2 está subindo, aguardando..."
   else
     (
       cd "$DIR" || exit 1
       export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
       export PATH="$JAVA_HOME/bin:$PATH"
+      if [[ -f "$JAR" ]]; then
+        exec setsid nohup java -jar "$JAR" "--server.port=$PORTA" >"$LOG" 2>&1 </dev/null
+      fi
       exec setsid nohup mvn -q spring-boot:run "-Dspring-boot.run.arguments=--server.port=$PORTA" \
         >"$LOG" 2>&1 </dev/null
     ) &

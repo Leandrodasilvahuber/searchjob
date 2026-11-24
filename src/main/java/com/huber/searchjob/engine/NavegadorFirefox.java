@@ -4,11 +4,15 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.regex.Pattern;
 import org.openqa.selenium.SessionNotCreatedException;
 import org.openqa.selenium.WebDriver;
 import org.openqa.selenium.WebDriverException;
@@ -25,8 +29,9 @@ import org.openqa.selenium.remote.http.ClientConfig;
  * Firefox dirigido por Selenium com perfil persistente em data/firefox-profile
  * (faça login uma vez e a sessão fica salva). Não usa o Firefox aberto do usuário para não travar o perfil.
  * <p>
- * Com {@link #chrome()}, abre o Google Chrome (perfil em data/chrome-profile) em vez do Firefox: usado no Indeed,
- * onde o Cloudflare prende o Firefox do Selenium no "não sou um robô" sem fim.
+ * Com {@link #chrome()}, abre o Google Chrome em vez do Firefox: usado no Indeed, onde o Cloudflare prende o Firefox
+ * do Selenium no "não sou um robô" sem fim. O Chrome do robô roda numa cópia do seu perfil do Chrome (ver
+ * {@link #perfilChrome()}), então já entra logado onde você está logado no seu Chrome.
  */
 public class NavegadorFirefox {
     private WebDriver driver;
@@ -116,15 +121,22 @@ public class NavegadorFirefox {
      * robô" do Indeed passa sozinho ou com um clique seu, em vez de voltar sem fim.
      */
     private WebDriver abrirChrome() throws Exception {
-        Path perfil = Path.of(System.getProperty("searchjob.chrome-profile", "data/chrome-profile")).toAbsolutePath();
-        Files.createDirectories(perfil);
+        Path perfil = perfilChrome();
+        sincronizarPerfilChrome(perfil);
         Path porta = perfil.resolve("DevToolsActivePort");
         for (int tentativa = 1; ; tentativa++) {
             Files.deleteIfExists(porta);
             List<String> cmd = new ArrayList<>(List.of(binarioChrome(), "--user-data-dir=" + perfil,
-                    "--remote-debugging-port=0", "--remote-allow-origins=*", "--no-first-run", "--no-default-browser-check",
-                    "--lang=pt-BR", "--password-store=basic", "--start-maximized"));
-            if (Boolean.getBoolean("searchjob.headless")) cmd.add("--headless=new");
+                    "--remote-debugging-port=0", "--remote-debugging-address=127.0.0.1",
+                    // a porta controla um Chrome com as suas sessões: só aceita conexões vindas do próprio loopback
+                    "--remote-allow-origins=http://127.0.0.1,http://localhost"));
+            cmd.addAll(opcoesChrome());
+            if (Boolean.getBoolean("searchjob.headless")) {
+                cmd.add("--headless=new");
+                // sem isto o headless se anuncia como "HeadlessChrome" e muito site bloqueia
+                cmd.add("--user-agent=Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/"
+                        + versaoChrome() + ".0.0.0 Safari/537.36");
+            }
             cmd.add("about:blank");
             processoChrome = new ProcessBuilder(cmd).redirectErrorStream(true)
                     .redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
@@ -209,15 +221,19 @@ public class NavegadorFirefox {
             return;
         }
         try {
-            Path perfil = Path.of(System.getProperty("searchjob.chrome-profile", "data/chrome-profile")).toAbsolutePath();
-            Files.createDirectories(perfil);
+            Path perfil = perfilChrome();
+            sincronizarPerfilChrome(perfil);
             liberarPerfilChrome(perfil);
-            processoChrome = new ProcessBuilder(binarioChrome(), "--user-data-dir=" + perfil, "--no-first-run",
-                    "--no-default-browser-check", "--lang=pt-BR", "--password-store=basic", "--start-maximized",
-                    url == null || url.isBlank() ? "about:blank" : url)
+            List<String> cmd = new ArrayList<>(List.of(binarioChrome(), "--user-data-dir=" + perfil));
+            cmd.addAll(opcoesChrome());
+            cmd.add(url == null || url.isBlank() ? "about:blank" : url);
+            processoChrome = new ProcessBuilder(cmd)
                     .redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
         } catch (IOException e) {
             processoChrome = null;
+        } catch (InterruptedException e) {
+            processoChrome = null;
+            Thread.currentThread().interrupt();
         }
     }
 
@@ -251,6 +267,124 @@ public class NavegadorFirefox {
             }
         }
         return liberou;
+    }
+
+    /** Pasta do seu Chrome (~/.config/google-chrome); pode ser trocada com -Dsearchjob.chrome-origem. */
+    static Path origemChrome() {
+        return Path.of(System.getProperty("searchjob.chrome-origem",
+                System.getProperty("user.home") + "/.config/google-chrome"));
+    }
+
+    /** Perfil do seu Chrome que é copiado ("Default"); pode ser trocado com -Dsearchjob.chrome-perfil. */
+    static String nomePerfilChrome() {
+        return System.getProperty("searchjob.chrome-perfil", "Default");
+    }
+
+    /**
+     * true quando o robô usa a cópia do seu perfil do Chrome. Com -Dsearchjob.chrome-profile, ou sem Chrome instalado
+     * com perfil, volta ao perfil próprio do robô (data/chrome-profile), onde você entra à mão.
+     */
+    static boolean usaPerfilDoUsuario() {
+        String forcado = System.getProperty("searchjob.chrome-profile");
+        return (forcado == null || forcado.isBlank()) && Files.isDirectory(origemChrome().resolve(nomePerfilChrome()));
+    }
+
+    /** Pasta de dados do Chrome do robô: a cópia em ~/.cache/searchjob/chrome ou o perfil próprio. */
+    static Path perfilChrome() {
+        if (!usaPerfilDoUsuario())
+            return Path.of(System.getProperty("searchjob.chrome-profile", "data/chrome-profile")).toAbsolutePath();
+        String cache = System.getenv("XDG_CACHE_HOME");
+        if (cache == null || cache.isBlank()) cache = System.getProperty("user.home") + "/.cache";
+        return Path.of(cache, "searchjob", "chrome").toAbsolutePath();
+    }
+
+    /**
+     * Opções comuns ao Chrome do robô e ao da janela de login. Na cópia do seu perfil não vai --password-store=basic:
+     * a chave dos cookies fica no chaveiro do sistema (GNOME Keyring), e é por ele que a cópia continua logada.
+     */
+    private static List<String> opcoesChrome() {
+        List<String> o = new ArrayList<>(List.of("--no-first-run", "--no-default-browser-check", "--lang=pt-BR",
+                "--start-maximized"));
+        if (usaPerfilDoUsuario()) {
+            o.add("--profile-directory=" + nomePerfilChrome());
+            // a cópia não deve sincronizar com a conta Google nem rodar as suas extensões
+            o.addAll(List.of("--disable-sync", "--disable-extensions", "--disable-features=Translate,MediaRouter"));
+        } else {
+            o.add("--password-store=basic");
+        }
+        return o;
+    }
+
+    /** A cópia é feita uma vez por execução do app: assim um login feito na janela manual vale até o app fechar. */
+    private static final AtomicBoolean SINCRONIZADO = new AtomicBoolean();
+
+    /** Pastas grandes que não guardam sessão (o perfil inteiro tem GBs, quase tudo cache). */
+    private static final List<String> FORA_DA_COPIA = List.of("Cache", "Code Cache", "GPUCache", "DawnCache",
+            "DawnGraphiteCache", "DawnWebGPUCache", "GrShaderCache", "ShaderCache", "Shared Dictionary", "History*",
+            "Favicons*", "Top Sites*", "Visited Links", "Extensions", "Extension State", "Extension Scripts",
+            "Local Extension Settings", "Sync Extension Settings", "Conversions", "blob_storage", "Download Service",
+            "optimization_guide*", "Singleton*", "*.tmp");
+    /** Pastas pesadas (uns 5,7 GB) que só entram com -Dsearchjob.chrome-completo=true (sites que logam pelo IndexedDB). */
+    private static final List<String> PESADAS = List.of("IndexedDB", "Service Worker", "File System", "WebStorage");
+
+    /**
+     * Espelha o seu perfil do Chrome para a cópia com rsync. O Chrome 136+ recusa a porta de depuração no perfil
+     * padrão e o perfil fica travado enquanto o seu Chrome está aberto; a cópia não tem nenhum dos dois problemas.
+     * O rsync só copia o que mudou, então a partir da segunda vez leva uma fração de segundo.
+     */
+    static synchronized void sincronizarPerfilChrome(Path destino) throws IOException, InterruptedException {
+        Files.createDirectories(destino);
+        if (!usaPerfilDoUsuario() || SINCRONIZADO.get()) return;
+        // a cópia tem as suas sessões logadas: só o seu usuário lê a pasta
+        try {
+            Files.setPosixFilePermissions(destino, PosixFilePermissions.fromString("rwx------"));
+        } catch (UnsupportedOperationException e) {
+            // sistema de arquivos sem permissões POSIX
+        }
+        liberarPerfilChrome(destino); // Chrome do robô de uma execução anterior ainda aberto na cópia
+        Path origem = origemChrome();
+        String nome = nomePerfilChrome();
+        Files.createDirectories(destino.resolve(nome));
+        List<String> cmd = new ArrayList<>(List.of("rsync", "-a", "--delete", "--delete-excluded"));
+        FORA_DA_COPIA.forEach(e -> cmd.add("--exclude=" + e));
+        if (!Boolean.getBoolean("searchjob.chrome-completo")) PESADAS.forEach(e -> cmd.add("--exclude=" + e));
+        cmd.add(origem.resolve(nome) + "/");
+        cmd.add(destino.resolve(nome) + "/");
+        Process p;
+        try {
+            p = new ProcessBuilder(cmd).redirectErrorStream(true).start();
+        } catch (IOException e) {
+            throw new IOException("rsync não encontrado: instale o rsync para o Chrome do robô usar as suas sessões", e);
+        }
+        String saida = new String(p.getInputStream().readAllBytes());
+        // código 24 = arquivo sumiu durante a cópia (o seu Chrome está aberto e mexendo no perfil): não é erro
+        if (p.waitFor() != 0 && p.exitValue() != 24)
+            throw new IOException("rsync do perfil do Chrome falhou (" + p.exitValue() + "): " + saida.strip());
+        Path estado = origem.resolve("Local State");
+        if (Files.exists(estado)) Files.copy(estado, destino.resolve("Local State"), StandardCopyOption.REPLACE_EXISTING);
+        // travas de "perfil já aberto": sem elas o Chrome aceita abrir a cópia
+        for (String lock : new String[] {"SingletonLock", "SingletonSocket", "SingletonCookie"})
+            Files.deleteIfExists(destino.resolve(lock));
+        // só marca depois de copiar: se algo falhou, a próxima abertura tenta de novo em vez de usar uma cópia vazia
+        SINCRONIZADO.set(true);
+    }
+
+    private static final Pattern VERSAO = Pattern.compile("(\\d+)\\.\\d+\\.\\d+\\.\\d+");
+
+    /** Versão principal do Chrome (ex.: "145"), para o user-agent do headless. */
+    static String versaoChrome() {
+        try {
+            Process p = new ProcessBuilder(binarioChrome(), "--version").redirectErrorStream(true).start();
+            String s = new String(p.getInputStream().readAllBytes());
+            p.waitFor(5, TimeUnit.SECONDS);
+            var m = VERSAO.matcher(s);
+            if (m.find()) return m.group(1);
+        } catch (IOException e) {
+            // segue com a versão conhecida
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        return "145";
     }
 
     /** google-chrome do sistema; pode ser forçado com -Dsearchjob.chrome-binary. */
@@ -366,7 +500,7 @@ public class NavegadorFirefox {
     /** Obtém o título da janela (Firefox ou Chrome) do perfil do robô via xdotool. */
     private static String tituloJanelaManual(boolean chrome) {
         String perfil = chrome
-                ? Path.of(System.getProperty("searchjob.chrome-profile", "data/chrome-profile")).toAbsolutePath().toString()
+                ? perfilChrome().toString()
                 : Path.of(System.getProperty("searchjob.firefox-profile", "data/firefox-profile")).toAbsolutePath().toString();
         try {
             Process busca = new ProcessBuilder("xdotool", "search", "--name", chrome ? "Google Chrome|Chromium" : "Mozilla Firefox")
