@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <radialGradient id="fundo" cx="50%" cy="40%" r="65%">
+      <stop offset="0" stop-color="#FFE3EC"/>
+      <stop offset="1" stop-color="#FFB8CF"/>
+    </radialGradient>
+    <radialGradient id="vidro" cx="40%" cy="35%" r="70%">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#CFEFFF"/>
+    </radialGradient>
+  </defs>
+
+  <!-- fundo arredondado -->
+  <rect x="8" y="8" width="240" height="240" rx="56" fill="url(#fundo)"/>
+
+  <!-- cabo da lupa -->
+  <rect x="150" y="150" width="34" height="80" rx="17" fill="#8E6CEF"
+        transform="rotate(-45 167 190)"/>
+  <rect x="156" y="150" width="10" height="70" rx="5" fill="#B49CFF" opacity=".7"
+        transform="rotate(-45 167 190)"/>
+
+  <!-- aro e vidro -->
+  <circle cx="108" cy="104" r="74" fill="#8E6CEF"/>
+  <circle cx="108" cy="104" r="60" fill="url(#vidro)"/>
+  <ellipse cx="82" cy="72" rx="16" ry="9" fill="#FFFFFF" opacity=".9" transform="rotate(-30 82 72)"/>
+
+  <!-- olhinhos -->
+  <ellipse cx="86" cy="104" rx="9" ry="11" fill="#3B2A5C"/>
+  <ellipse cx="130" cy="104" rx="9" ry="11" fill="#3B2A5C"/>
+  <circle cx="89" cy="99" r="3.5" fill="#FFFFFF"/>
+  <circle cx="133" cy="99" r="3.5" fill="#FFFFFF"/>
+
+  <!-- bochechas -->
+  <ellipse cx="72" cy="124" rx="10" ry="6" fill="#FF8FB1" opacity=".75"/>
+  <ellipse cx="144" cy="124" rx="10" ry="6" fill="#FF8FB1" opacity=".75"/>
+
+  <!-- sorriso -->
+  <path d="M98 122 Q108 133 118 122" fill="none" stroke="#3B2A5C" stroke-width="5" stroke-linecap="round"/>
+
+  <!-- maletinha -->
+  <g transform="translate(150 168) rotate(10)">
+    <path d="M18 0 h24 a6 6 0 0 1 6 6 v8 h-8 v-6 h-20 v6 h-8 v-8 a6 6 0 0 1 6 -6z" fill="#7A4E2D"/>
+    <rect x="0" y="12" width="60" height="44" rx="10" fill="#C98A52"/>
+    <rect x="0" y="28" width="60" height="5" fill="#A86D3B"/>
+    <rect x="24" y="24" width="12" height="12" rx="3" fill="#FFD66B"/>
+  </g>
+
+  <!-- brilhinhos -->
+  <path d="M206 50 l5 12 12 5 -12 5 -5 12 -5 -12 -12 -5 12 -5z" fill="#FFFFFF"/>
+  <path d="M46 196 l3 8 8 3 -8 3 -3 8 -3 -8 -8 -3 8 -3z" fill="#FFFFFF" opacity=".9"/>
+</svg>

@@ -2,7 +2,13 @@
 # Atalho da Área de Trabalho: sobe o SearchJob v2 (porta 8788) e abre no Firefox.
 PORTA=8788
 URL="http://localhost:$PORTA"
-DIR="$(cd "$(dirname "$0")" && pwd)"
+# readlink -f: se o atalho apontar para um link do abrir.sh, a pasta continua sendo a do projeto
+# (senão o servidor sobe noutra pasta, com um data/ vazio)
+DIR="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
+if [[ ! -f "$DIR/pom.xml" ]]; then
+  echo "abrir.sh precisa rodar de dentro do projeto (não de uma cópia); rode o ./instalar.sh" >&2
+  exit 1
+fi
 LOG="$DIR/data/servidor.log"
 LOCK="${XDG_RUNTIME_DIR:-/tmp}/searchjob-v2-abrir.lock"
 # executável gerado pelo ./instalar.sh; sem ele, sobe pelo Maven (mais lento, compila antes)
@@ -26,6 +32,8 @@ else
     echo "SearchJob v2 está subindo, aguardando..."
   else
     (
+      # o servidor não pode herdar o lock: senão segura o flock enquanto roda e o atalho para de abrir o navegador
+      exec 9>&-
       cd "$DIR" || exit 1
       export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
       export PATH="$JAVA_HOME/bin:$PATH"
@@ -50,4 +58,6 @@ else
 fi
 
 exec 9>&-
-nohup /snap/bin/firefox --new-window "$URL" >/dev/null 2>&1 &
+FIREFOX=/snap/bin/firefox
+[[ -x "$FIREFOX" ]] || FIREFOX="$(command -v firefox || echo firefox)"
+nohup "$FIREFOX" --new-window "$URL" >/dev/null 2>&1 </dev/null &
