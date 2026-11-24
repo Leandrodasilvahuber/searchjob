@@ -507,8 +507,10 @@ public class Orquestrador {
                             continue;
                         }
                         if (novas >= max) break;
+                        Vaga triada = triar(driver, v);
+                        if (triada == null) continue; // descarte por código não gasta o limite: só as que vão para a IA contam
                         novas++;
-                        processar(driver, v);
+                        processar(driver, triada);
                         int maxEnvios = kv.inteiro(KvRepo.CONFIG, "max_envios", 0);
                         if (maxEnvios > 0 && enviadas.get() >= maxEnvios) {
                             registrar("limite de " + maxEnvios + " envio(s) atingido — encerrando a sessão");
@@ -546,19 +548,37 @@ public class Orquestrador {
         registrar("pulada", "vaga pulada: " + rotulo + " (" + motivo + ")", null);
     }
 
-    private void processar(PortalDriver driver, Vaga vaga) {
+    /**
+     * Detalha a vaga e aplica os descartes por código (título, cargo, idioma, recência, local, salário); devolve null se
+     * ela foi pulada. Antes esses descartes gastavam o max_vagas do portal: no LinkedIn, 30 vagas de SAP/estágio/jovem
+     * aprendiz esgotavam o limite e os termos seguintes nem eram buscados.
+     */
+    private Vaga triar(PortalDriver driver, Vaga vaga) {
         processadas.incrementAndGet();
-        Vaga v = driver.detalhar(vaga);
-        String rotulo = v.empresa() + " — " + v.cargo();
+        String rotulo = vaga.empresa() + " — " + vaga.cargo();
         registrar("encontrada", "vaga encontrada: " + rotulo, null);
-        // título excluído, recência, vaga em inglês e local claro (presencial/híbrido fora de BA/MG) por código; o resto fica com a IA
-        Optional<String> descarte = filtro.motivoTitulo(v).or(() -> filtro.motivoCargo(v)).or(() -> filtro.motivoIdioma(v))
+        // título e cargo só olham o título: decidem antes de ler a descrição (no LinkedIn é uma requisição por vaga)
+        Optional<String> peloTitulo = filtro.motivoCargo(vaga)
+                .or(() -> filtro.motivoTitulo(vaga).filter(m -> !m.startsWith("júnior")));
+        if (peloTitulo.isPresent()) {
+            pular(vaga, rotulo, peloTitulo.get());
+            return null;
+        }
+        Vaga v = driver.detalhar(vaga);
+        // júnior permitida pela stack olha também a descrição: refaz com a vaga detalhada
+        // recência, vaga em inglês e local claro (presencial/híbrido fora de BA/MG) por código; o resto fica com a IA
+        Optional<String> descarte = filtro.motivoTitulo(v).or(() -> filtro.motivoIdioma(v))
                 .or(() -> filtro.motivoRecencia(v, LocalDate.now()))
                 .or(() -> filtro.motivoLocal(v)).or(() -> filtro.motivoSalario(v));
         if (descarte.isPresent()) {
             pular(v, rotulo, descarte.get());
-            return;
+            return null;
         }
+        return v;
+    }
+
+    private void processar(PortalDriver driver, Vaga v) {
+        String rotulo = v.empresa() + " — " + v.cargo();
         Optional<Cv> cv = escolhaCv.escolher(v);
         JsonNode r = avaliar(v, rotulo);
         if (r == null) return; // a vaga não é gravada: entra de novo na próxima sessão
@@ -741,10 +761,13 @@ public class Orquestrador {
             - exige inglês falado (reuniões, entrevista, calls em inglês) ou é fora do Brasil; vaga paga em dólar/USD
               ou para empresa estrangeira (Strider, Micro1, Lemon.io, Turing e parecidas) conta como inglês falado;
             - a linguagem do título ou a principal da vaga tem 0 anos nos FATOS DO CANDIDATO (ex.: Rust), salvo a
-              exceção do júnior acima;
+              exceção do júnior acima e as STACKS ACEITAS do pedido;
             - o salário escrito na vaga é menor que R$ 2.000 por mês;
-            - a stack principal está fora do perfil do currículo;
+            - a stack principal está fora do perfil do currículo, salvo as STACKS ACEITAS do pedido;
             - o local não cabe na regra de MODALIDADE abaixo.
+            STACKS ACEITAS: vaga cuja linguagem principal é uma delas pode em qualquer nível (júnior, pleno, sênior, tech
+            lead), mesmo com poucos ou 0 anos nos FATOS DO CANDIDATO e sem os frameworks dela (Spring, Django, FastAPI...):
+            nunca pule por falta de anos ou de experiência profissional nessas linguagens.
             """;
 
     private String avaliaPedido(Vaga v) {
@@ -754,6 +777,7 @@ public class Orquestrador {
                 + "\n\nMODALIDADE: " + (filtro.somenteRemoto()
                         ? "somente remoto: pule vaga presencial ou híbrida, em qualquer cidade."
                         : Localidade.de(kv).regraParaPrompt())
+                + "\n\nSTACKS ACEITAS: " + kv.get(KvRepo.PREF, "stacks_aceitas", FiltroVaga.STACKS_ACEITAS_PADRAO)
                 + "\n\nPREFERÊNCIAS: " + kv.todos(KvRepo.PREF)
                 + "\nCVs DISPONÍVEIS: " + Arrays.toString(cvs.todos().stream().map(Cv::nome).toArray())
                 // sem os fatos, a IA pulava vaga por "falta Kubernetes" com Kubernetes avançado nos dados do candidato

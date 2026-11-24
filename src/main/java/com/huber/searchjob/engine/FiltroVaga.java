@@ -80,6 +80,9 @@ public class FiltroVaga {
         return maior;
     }
 
+    /** Padrão de {@code stacks_aceitas}: linguagens que a IA aceita em qualquer nível, mesmo sem anos de experiência. */
+    public static final String STACKS_ACEITAS_PADRAO = "java,python";
+
     /** Padrão de {@code junior_stacks}: júnior só entra com uma destas linguagens no título ou na descrição. */
     public static final String JUNIOR_STACKS_PADRAO = "java,python,golang,go";
 
@@ -125,13 +128,15 @@ public class FiltroVaga {
     public static final String EXIGIR_TITULOS_PADRAO = "desenvolvedor,desenvolvedora,developer,dev,programador,programadora,"
             + "software,arquiteto,arquiteta,architect,full stack,fullstack,backend,back end,frontend,front end,"
             + "tech lead,techlead,lider tecnico,lider de desenvolvimento,analista de sistemas,analista de desenvolvimento,"
-            + "desenvolvimento de sistemas,java,php,node,nodejs,react,laravel,vue,javascript,typescript,python,golang";
+            + "desenvolvimento de sistemas,analista desenvolvedor,engenheiro,engenheira,engineer,"
+            + "java,php,node,nodejs,react,laravel,vue,javascript,typescript,python,golang";
 
     /** Padrão de {@code excluir_cargos}: "programador" de indústria, logística ou manutenção, não de software. */
     public static final String EXCLUIR_CARGOS_PADRAO = "pcp,pcm,cnc,cam,cad,clp,plc,escala,producao,usinagem,torno,"
             + "operador,operadora,soldador,mecanico,eletricista,manutencao,montagem,tripulantes,desenvolvedor de negocios,"
             + "desenvolvedora de negocios,desenvolvimento de negocios,desenvolvedor comercial,frota,logistica,transporte,"
-            + "programador de servicos,usd,dolar,professor,professora,instrutor,instrutora,trainee,suporte,supervisor,supervisora";
+            + "programador de servicos,usd,dolar,professor,professora,instrutor,instrutora,trainee,suporte,supervisor,supervisora,"
+            + "civil,vendas,sales,quimico,ambiental,agronomo,seguranca do trabalho,orcamentista";
 
     /**
      * Cargo fora de software, por código: a busca por "programador" traz "Programador de PCP", "Programador CAM",

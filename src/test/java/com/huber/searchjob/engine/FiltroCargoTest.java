@@ -18,7 +18,7 @@ class FiltroCargoTest {
     private static FiltroVaga filtro() {
         KvRepo kv = mock(KvRepo.class);
         when(kv.get(eq(KvRepo.PREF), anyString(), anyString())).thenAnswer(i -> i.getArgument(2));
-        when(kv.get(KvRepo.PREF, "stack_proibida", "")).thenReturn(".net,csharp,c#,python");
+        when(kv.get(KvRepo.PREF, "stack_proibida", "")).thenReturn(".net,csharp,c#");
         return new FiltroVaga(kv);
     }
 
@@ -30,8 +30,9 @@ class FiltroCargoTest {
                 "Analista de Infraestrutura", "Técnico em Tecnologia da Informação", "Cientista de Dados Pleno",
                 "Técnico planejamento programação e manutenção i", "Programador de frota", "Programador de Serviços",
                 "Professor(a) de Programação - Técnico em Desenvolvimento de Sistemas", "Analista de Suporte N1/N2",
-                "SUPERVISOR DE SERVIÇOS PROGRAMAÇÃO ", "Python Developer", "Desenvolvedor .NET Sênior",
-                "Senior C# Developer", "Software Engineer (USD-based pay)"," Futures | Programa de Trainee da Softplan"})
+                "SUPERVISOR DE SERVIÇOS PROGRAMAÇÃO ", "Desenvolvedor .NET Sênior",
+                "Senior C# Developer", "Software Engineer (USD-based pay)"," Futures | Programa de Trainee da Softplan",
+                "ENGENHEIRO CIVIL - ORÇAMENTISTA", "Engenheiro de vendas - Automação Industrial", "Sales Engineer"})
             assertTrue(f.motivoCargo(vaga(c)).isPresent(), c);
     }
 
@@ -43,7 +44,13 @@ class FiltroCargoTest {
                 "Engenheiro(a) de Software Full Stack Sênior", "Senior React Full-stack Developer",
                 "Tech Lead Fullstack - Híbrido", "Arquiteto de Software", "Programador PHP Sênior",
                 "Desenvolvedor(a) de Software - Armários Inteligentes", "Back-end Java Sênior",
-                "Analista de Desenvolvimento de Sistemas SR", "Líder Técnico III (React/NodeJS)", "Analista de Sistemas II"})
+                "Analista de Desenvolvimento de Sistemas SR", "Líder Técnico III (React/NodeJS)", "Analista de Sistemas II",
+                // títulos reais que caíam em "título sem termo de software" antes de engenheiro/engineer no padrão
+                "Sr AWS Cloud Integration Engineer - Remote", "Product Engineer", "Staff Backend Engineer",
+                "Engenheiro(a) de IA Generativa (GenAI Engineer)", "Analista de desenvolvimento pe", "Líder Técnico",
+                "Desenvolvedor Salesforce Sênior", "Analista de Desenvolvimento em TI", "AI Engineer - Python",
+                "Senior AI Agent Engineer – Banking (AI Native)", "Líder Técnico de Dados (Cooperado)",
+                "Pessoa Engenheira de IA (Agentic Commerce) - Sênior/Lead(HOME OFFICE)", "Desenvolvedor Java e Python", "Python Developer"})
             assertTrue(f.motivoCargo(vaga(c)).isEmpty(), c);
     }
 }

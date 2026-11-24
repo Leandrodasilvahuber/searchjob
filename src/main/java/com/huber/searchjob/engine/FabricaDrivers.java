@@ -46,7 +46,7 @@ public class FabricaDrivers {
     /** Vazio se o portal não é suportado. */
     public Optional<PortalDriver> criar(String portal, NavegadorFirefox navegador) {
         return Optional.ofNullable(switch (portal.trim().toLowerCase()) {
-            case "gupy" -> new GupyDriver(navegador, situacoes);
+            case "gupy" -> new GupyDriver(navegador, situacoes, new FiltroVaga(kv).somenteRemoto());
             case "programathor" -> new ProgramaThorDriver(navegador, situacoes);
             case "catho" -> new CathoDriver(navegador, situacoes);
             case "solides" -> new SolidesDriver(navegador, situacoes,

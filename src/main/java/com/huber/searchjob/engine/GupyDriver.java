@@ -38,10 +38,20 @@ public class GupyDriver implements PortalDriver {
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(15)).build();
     private final NavegadorFirefox navegador;
     private final SituacaoService situacoes;
+    private final boolean somenteRemoto;
 
     public GupyDriver(NavegadorFirefox navegador, SituacaoService situacoes) {
+        this(navegador, situacoes, false);
+    }
+
+    /**
+     * Com {@code somenteRemoto}, a busca pede só vagas remotas à API (workplaceType=remote): "programador" sem o
+     * filtro traz ~480 vagas, quase todas presenciais (jovem aprendiz, PCP), e as remotas ficavam de fora do limite.
+     */
+    public GupyDriver(NavegadorFirefox navegador, SituacaoService situacoes, boolean somenteRemoto) {
         this.navegador = navegador;
         this.situacoes = situacoes;
+        this.somenteRemoto = somenteRemoto;
     }
 
     @Override
@@ -80,7 +90,8 @@ public class GupyDriver implements PortalDriver {
         List<Vaga> out = new ArrayList<>();
         for (int offset = 0; offset < max; offset += 100) {
             String url = "https://portal.gupy.io/api/job-search/jobs?jobName="
-                    + URLEncoder.encode(termo, StandardCharsets.UTF_8) + "&limit=100&offset=" + offset;
+                    + URLEncoder.encode(termo, StandardCharsets.UTF_8) + "&limit=100&offset=" + offset
+                    + (somenteRemoto ? "&workplaceType=remote" : "");
             HttpResponse<String> r = http.send(HttpRequest.newBuilder(URI.create(url))
                     .header("User-Agent", "Mozilla/5.0").timeout(Duration.ofSeconds(30)).build(),
                     HttpResponse.BodyHandlers.ofString());
