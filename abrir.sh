@@ -50,4 +50,4 @@ else
 fi
 
 exec 9>&-
-setsid firefox --new-window "$URL" >/tmp/searchjob-v2-firefox.log 2>&1 </dev/null &
+nohup /snap/bin/firefox --new-window "$URL" >/dev/null 2>&1 &

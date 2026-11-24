@@ -37,8 +37,9 @@ Pré-requisitos: Java 17, Maven, Firefox e `geckodriver` no PATH, `pdftotext` (p
 ./instalar.sh --sem-testes
 ```
 
-Gera `~/.local/lib/searchjob-v2/searchjob.jar`, o comando `~/.local/bin/searchjob-v2` e o atalho **SearchJob v2**
-(ícone em `icone/searchjob-v2.svg`) na Área de Trabalho e no menu. O atalho roda o `abrir.sh`: sobe o jar na porta
+Gera `~/.local/lib/searchjob-v2/searchjob.jar`, o comando `~/.local/bin/searchjob-v2` e o atalho **SearchJobs-v2**
+(`SearchJob.desktop`, ícone em `icone/searchjob.svg`) na Área de Trabalho e no menu; o atalho que já existe é
+reescrito, não duplicado. O atalho roda o `abrir.sh`: sobe o jar na porta
 8788 (em ~10 s, sem compilar) e abre a tela no Firefox. Sem o jar instalado, o `abrir.sh` sobe pelo Maven. Depois de
 mudar o código, rode o `./instalar.sh` de novo para atualizar o executável.
 
