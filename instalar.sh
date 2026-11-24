@@ -42,7 +42,8 @@ Categories=Network;
 Keywords=vagas;emprego;candidatura;linkedin;gupy;indeed;
 DESK
 # o atalho da Área de Trabalho é sempre o SearchJob.desktop: reescrito no lugar, nunca duplicado
-rm -f "$APPS/searchjob-v2.desktop"
+# remove o atalho e o ícone com o nome antigo (searchjob-v2.*) de instalações anteriores
+rm -f "$APPS/searchjob-v2.desktop" "$DESKTOP/searchjob-v2.desktop" "$ICONES/searchjob-v2.svg"
 install -m 755 "$APPS/SearchJob.desktop" "$DESKTOP/SearchJob.desktop"
 # o GNOME só executa o atalho da Área de Trabalho marcado como confiável
 gio set "$DESKTOP/SearchJob.desktop" metadata::trusted true 2>/dev/null || true

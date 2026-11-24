@@ -53,6 +53,8 @@ else
 
   if ! no_ar; then
     echo "SearchJob v2 não subiu; veja $LOG" >&2
+    # aberto pelo atalho (Terminal=false) ninguém vê o stderr: avisa na área de notificações
+    command -v notify-send >/dev/null && notify-send -i dialog-error "SearchJob v2 não subiu" "Veja $LOG"
     exit 1
   fi
 fi

@@ -24,6 +24,8 @@ import org.openqa.selenium.firefox.FirefoxDriver;
 import org.openqa.selenium.firefox.FirefoxOptions;
 import org.openqa.selenium.firefox.GeckoDriverService;
 import org.openqa.selenium.remote.http.ClientConfig;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Firefox dirigido por Selenium com perfil persistente em data/firefox-profile
@@ -34,6 +36,7 @@ import org.openqa.selenium.remote.http.ClientConfig;
  * {@link #perfilChrome()}), então já entra logado onde você está logado no seu Chrome.
  */
 public class NavegadorFirefox {
+    private static final Logger log = LoggerFactory.getLogger(NavegadorFirefox.class);
     private WebDriver driver;
     private final boolean chrome;
     /** Processo do Chrome aberto por nós (o Selenium só se conecta a ele): fechar() encerra. */
@@ -230,6 +233,8 @@ public class NavegadorFirefox {
             processoChrome = new ProcessBuilder(cmd)
                     .redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
         } catch (IOException e) {
+            // sem isto a janela de login simplesmente não aparece e o robô fica esperando sem dizer por quê
+            log.warn("Não abriu o Chrome do login manual: {}", e.getMessage());
             processoChrome = null;
         } catch (InterruptedException e) {
             processoChrome = null;
