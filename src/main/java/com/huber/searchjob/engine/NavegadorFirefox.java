@@ -6,12 +6,13 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.sql.DriverManager;
+import java.sql.SQLException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Pattern;
 import org.openqa.selenium.SessionNotCreatedException;
 import org.openqa.selenium.WebDriver;
@@ -130,7 +131,7 @@ public class NavegadorFirefox {
         for (int tentativa = 1; ; tentativa++) {
             Files.deleteIfExists(porta);
             List<String> cmd = new ArrayList<>(List.of(binarioChrome(), "--user-data-dir=" + perfil,
-                    "--remote-debugging-port=0", "--remote-debugging-address=127.0.0.1",
+                    "--remote-debugging-port=0",
                     // a porta controla um Chrome com as suas sessões: só aceita conexões vindas do próprio loopback
                     "--remote-allow-origins=http://127.0.0.1,http://localhost"));
             cmd.addAll(opcoesChrome());
@@ -321,7 +322,7 @@ public class NavegadorFirefox {
     }
 
     /** A cópia é feita uma vez por execução do app: assim um login feito na janela manual vale até o app fechar. */
-    private static final AtomicBoolean SINCRONIZADO = new AtomicBoolean();
+    private static boolean sincronizado; // só lido/escrito dentro de sincronizarPerfilChrome (synchronized)
 
     /** Pastas grandes que não guardam sessão (o perfil inteiro tem GBs, quase tudo cache). */
     private static final List<String> FORA_DA_COPIA = List.of("Cache", "Code Cache", "GPUCache", "DawnCache",
@@ -339,7 +340,7 @@ public class NavegadorFirefox {
      */
     static synchronized void sincronizarPerfilChrome(Path destino) throws IOException, InterruptedException {
         Files.createDirectories(destino);
-        if (!usaPerfilDoUsuario() || SINCRONIZADO.get()) return;
+        if (!usaPerfilDoUsuario() || sincronizado) return;
         // a cópia tem as suas sessões logadas: só o seu usuário lê a pasta
         try {
             Files.setPosixFilePermissions(destino, PosixFilePermissions.fromString("rwx------"));
@@ -355,6 +356,26 @@ public class NavegadorFirefox {
         if (!Boolean.getBoolean("searchjob.chrome-completo")) PESADAS.forEach(e -> cmd.add("--exclude=" + e));
         cmd.add(origem.resolve(nome) + "/");
         cmd.add(destino.resolve(nome) + "/");
+        // com o seu Chrome aberto, o rsync pode pegar o banco de cookies no meio de uma gravação: confere e copia de novo
+        Path cookies = destino.resolve(nome).resolve("Cookies");
+        for (int tentativa = 1; ; tentativa++) {
+            rsync(cmd);
+            if (bancoIntegro(cookies)) break;
+            if (tentativa == 3) {
+                log.warn("Cookies da cópia do Chrome vieram corrompidos 3 vezes; feche o seu Chrome e reabra o app");
+                break;
+            }
+        }
+        Path estado = origem.resolve("Local State");
+        if (Files.exists(estado)) Files.copy(estado, destino.resolve("Local State"), StandardCopyOption.REPLACE_EXISTING);
+        // travas de "perfil já aberto": sem elas o Chrome aceita abrir a cópia
+        for (String lock : new String[] {"SingletonLock", "SingletonSocket", "SingletonCookie"})
+            Files.deleteIfExists(destino.resolve(lock));
+        // só marca depois de copiar: se algo falhou, a próxima abertura tenta de novo em vez de usar uma cópia vazia
+        sincronizado = true;
+    }
+
+    private static void rsync(List<String> cmd) throws IOException, InterruptedException {
         Process p;
         try {
             p = new ProcessBuilder(cmd).redirectErrorStream(true).start();
@@ -365,13 +386,17 @@ public class NavegadorFirefox {
         // código 24 = arquivo sumiu durante a cópia (o seu Chrome está aberto e mexendo no perfil): não é erro
         if (p.waitFor() != 0 && p.exitValue() != 24)
             throw new IOException("rsync do perfil do Chrome falhou (" + p.exitValue() + "): " + saida.strip());
-        Path estado = origem.resolve("Local State");
-        if (Files.exists(estado)) Files.copy(estado, destino.resolve("Local State"), StandardCopyOption.REPLACE_EXISTING);
-        // travas de "perfil já aberto": sem elas o Chrome aceita abrir a cópia
-        for (String lock : new String[] {"SingletonLock", "SingletonSocket", "SingletonCookie"})
-            Files.deleteIfExists(destino.resolve(lock));
-        // só marca depois de copiar: se algo falhou, a próxima abertura tenta de novo em vez de usar uma cópia vazia
-        SINCRONIZADO.set(true);
+    }
+
+    /** true se o SQLite não existe (nada a conferir) ou passa no quick_check. Só abre a cópia, nunca o seu Chrome. */
+    static boolean bancoIntegro(Path banco) {
+        if (!Files.exists(banco)) return true;
+        try (var c = DriverManager.getConnection("jdbc:sqlite:" + banco);
+             var r = c.createStatement().executeQuery("PRAGMA quick_check")) {
+            return r.next() && "ok".equalsIgnoreCase(r.getString(1));
+        } catch (SQLException e) {
+            return false;
+        }
     }
 
     private static final Pattern VERSAO = Pattern.compile("(\\d+)\\.\\d+\\.\\d+\\.\\d+");

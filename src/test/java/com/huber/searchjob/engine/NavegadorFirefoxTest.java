@@ -56,4 +56,17 @@ class NavegadorFirefoxTest {
             System.clearProperty("searchjob.chrome-profile");
         }
     }
+
+    @Test
+    void confereIntegridadeDoBancoDeCookies(@TempDir Path dir) throws Exception {
+        assertTrue(NavegadorFirefox.bancoIntegro(dir.resolve("nao-existe")));
+        Path ok = dir.resolve("ok");
+        try (var c = java.sql.DriverManager.getConnection("jdbc:sqlite:" + ok)) {
+            c.createStatement().execute("create table cookies(x)");
+        }
+        assertTrue(NavegadorFirefox.bancoIntegro(ok));
+        Path ruim = dir.resolve("ruim");
+        Files.write(ruim, "SQLite format 3\0 isto não é um banco de verdade".repeat(50).getBytes());
+        assertFalse(NavegadorFirefox.bancoIntegro(ruim));
+    }
 }
