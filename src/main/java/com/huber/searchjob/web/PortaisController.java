@@ -1,6 +1,7 @@
 package com.huber.searchjob.web;
 
 import com.huber.searchjob.db.IaProvedorRepo;
+import com.huber.searchjob.engine.Credenciais;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import org.springframework.stereotype.Controller;
@@ -10,17 +11,20 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
-/** Provedores de IA do fallback (URL, chave, modelos e ordem). */
+/** Logins dos portais (no .env) e provedores de IA do fallback (URL, chave, modelos e ordem). */
 @Controller
 public class PortaisController {
     private final IaProvedorRepo provedores;
+    private final Credenciais credenciais;
 
-    public PortaisController(IaProvedorRepo provedores) {
+    public PortaisController(IaProvedorRepo provedores, Credenciais credenciais) {
         this.provedores = provedores;
+        this.credenciais = credenciais;
     }
 
     @GetMapping("/portais")
     public String tela(Model m) {
+        m.addAttribute("logins", credenciais.resumos());
         m.addAttribute("provedores", provedores.resumos());
         m.addAttribute("pagina", "portais");
         return "portais";
@@ -44,6 +48,28 @@ public class PortaisController {
             return erro(e);
         }
         return "redirect:/portais#ia";
+    }
+
+    /** Login de um portal no .env. Senha em branco mantém a atual; a senha nunca volta para a tela. */
+    @PostMapping("/logins")
+    public String salvarLogin(@RequestParam String site, @RequestParam(defaultValue = "") String email,
+                              @RequestParam(defaultValue = "") String senha) {
+        try {
+            credenciais.configurar(site, email, senha);
+        } catch (IllegalArgumentException e) {
+            return erro(e);
+        }
+        return "redirect:/portais#logins";
+    }
+
+    @PostMapping("/logins/{site}/remover")
+    public String removerLogin(@PathVariable String site) {
+        try {
+            credenciais.remover(site);
+        } catch (IllegalArgumentException e) {
+            return erro(e);
+        }
+        return "redirect:/portais#logins";
     }
 
     @PostMapping("/ia/{id}/excluir")

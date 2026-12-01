@@ -37,6 +37,7 @@ class InterfaceE2ETest extends BaseIT {
     @Autowired CandidaturaRepo repo;
     @Autowired IaProvedorRepo provedores;
     @Autowired PortalRepo portais;
+    @Autowired com.huber.searchjob.engine.Credenciais credenciais;
     private Http http;
 
     @BeforeEach
@@ -117,6 +118,22 @@ class InterfaceE2ETest extends BaseIT {
         assertTrue(provedores.todos().stream().anyMatch(x -> x.id() == id && x.ativo()));
         http.post("/ia/" + id + "/excluir", Map.of());
         assertTrue(provedores.todos().stream().noneMatch(x -> x.nome().equals("IA E2E")));
+    }
+
+    @Test
+    void loginDoPortalPelaTelaSemDevolverASenha() throws Exception {
+        http.post("/logins", Map.of("site", "gupy", "email", "e2e@gupy.com", "senha", "SENHA-PORTAL-E2E"));
+        String tela = http.get("/portais").corpo();
+        assertTrue(tela.contains("e2e@gupy.com"));
+        assertFalse(tela.contains("SENHA-PORTAL-E2E"));
+        assertEquals("SENHA-PORTAL-E2E", credenciais.de("gupy").orElseThrow().senha());
+        http.post("/logins", Map.of("site", "gupy", "email", "e2e@gupy.com", "senha", ""));
+        assertEquals("SENHA-PORTAL-E2E", credenciais.de("gupy").orElseThrow().senha(), "senha em branco mantém");
+        assertEquals(302, http.post("/logins", Map.of("site", "OUTRA", "email", "x", "senha", "y")).status());
+        java.nio.file.Path env = java.nio.file.Path.of(System.getProperty("searchjob.env"));
+        assertFalse(java.nio.file.Files.readString(env).contains("SEARCHJOB_OUTRA"), "a tela não grava chave fora da lista");
+        http.post("/logins/gupy/remover", Map.of());
+        assertTrue(credenciais.de("gupy").isEmpty());
     }
 
     @Test

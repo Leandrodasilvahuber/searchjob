@@ -5,6 +5,7 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
 import java.util.List;
@@ -21,6 +22,18 @@ import org.springframework.stereotype.Component;
 @Component
 public class Credenciais {
     public record Login(String email, String senha) {}
+
+    /** O que a tela "Portais e IA" mostra de cada login: o e-mail e se há senha, nunca a senha. */
+    public record Resumo(String site, String nome, String email, boolean temSenha, boolean soEmail, String obs) {}
+
+    /** Logins configuráveis pela tela (chave do .env, nome, só e-mail?, observação). "" = padrão SEARCHJOB_EMAIL/SENHA. */
+    private static final List<String[]> CONFIGURAVEIS = List.of(
+            new String[] {"linkedin", "LinkedIn", "", "também entra na Sólides e no ProgramaThor (botão LinkedIn)"},
+            new String[] {"gupy", "Gupy", "", ""},
+            new String[] {"catho", "Catho", "", ""},
+            new String[] {"indeed", "Indeed", "", "o robô tenta antes o botão LinkedIn"},
+            new String[] {"google", "Conta Google", "so-email", "só o e-mail: a sessão do Google fica no navegador do robô"},
+            new String[] {"", "Padrão", "", "vale para o portal sem login próprio"});
 
     private final Path arquivo;
 
@@ -55,20 +68,80 @@ public class Credenciais {
 
     /** Grava (ou troca) o login do site no .env, mantendo as outras linhas. */
     public synchronized void salvar(String site, String email, String senha) {
-        String p = "SEARCHJOB_" + site.toUpperCase(Locale.ROOT) + "_";
+        String p = prefixo(site);
         List<String> linhas = new ArrayList<>(ler());
         definir(linhas, p + "EMAIL", email);
         definir(linhas, p + "SENHA", senha);
+        gravar(linhas);
+    }
+
+    /** Logins da tela, na ordem de {@link #CONFIGURAVEIS}. */
+    public List<Resumo> resumos() {
+        List<Resumo> r = new ArrayList<>();
+        for (String[] c : CONFIGURAVEIS) {
+            String p = prefixo(c[0]);
+            r.add(new Resumo(c[0].isEmpty() ? "padrao" : c[0], c[1], valor(p + "EMAIL").orElse(""),
+                    valor(p + "SENHA").isPresent(), !c[2].isEmpty(), c[3]));
+        }
+        return r;
+    }
+
+    /**
+     * Configuração pela tela: troca o e-mail e, se veio, a senha (senha em branco mantém a atual). Só os sites de
+     * {@link #CONFIGURAVEIS} ("padrao" = SEARCHJOB_EMAIL/SENHA): a tela não escolhe outra chave do .env.
+     */
+    public synchronized void configurar(String site, String email, String senha) {
+        String[] c = configuravel(site);
+        String p = prefixo(c[0]);
+        List<String> linhas = new ArrayList<>(ler());
+        definir(linhas, p + "EMAIL", limpo(email));
+        if (c[2].isEmpty() && senha != null && !senha.isEmpty()) definir(linhas, p + "SENHA", senha);
+        gravar(linhas);
+    }
+
+    /** Apaga e-mail e senha do site no .env. */
+    public synchronized void remover(String site) {
+        String p = prefixo(configuravel(site)[0]);
+        List<String> linhas = new ArrayList<>(ler());
+        linhas.removeIf(l -> l.startsWith(p + "EMAIL=") || l.startsWith(p + "SENHA="));
+        gravar(linhas);
+    }
+
+    private static String[] configuravel(String site) {
+        String s = "padrao".equals(site) ? "" : String.valueOf(site);
+        for (String[] c : CONFIGURAVEIS) if (c[0].equals(s)) return c;
+        throw new IllegalArgumentException("portal desconhecido: " + site);
+    }
+
+    private static String prefixo(String site) {
+        return site == null || site.isEmpty() ? "SEARCHJOB_" : "SEARCHJOB_" + site.toUpperCase(Locale.ROOT) + "_";
+    }
+
+    private static String limpo(String v) {
+        return v == null ? "" : v.replaceAll("[\\r\\n]", "").trim();
+    }
+
+    // Temporário já com 600 na mesma pasta e troca atômica: a senha nunca fica legível por outro usuário, e uma
+    // queda no meio da gravação não deixa o .env pela metade
+    private void gravar(List<String> linhas) {
         try {
-            Files.write(arquivo, linhas, StandardCharsets.UTF_8);
-            Files.setPosixFilePermissions(arquivo, PosixFilePermissions.fromString("rw-------"));
+            Path pai = arquivo.toAbsolutePath().getParent();
+            Path pasta = pai != null ? pai : Path.of(".");
+            Path tmp = Files.createTempFile(pasta, ".env", ".tmp",
+                    PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
+            try {
+                Files.write(tmp, linhas, StandardCharsets.UTF_8);
+                Files.move(tmp, arquivo, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            } finally {
+                Files.deleteIfExists(tmp);
+            }
         } catch (IOException e) {
             throw new UncheckedIOException("não consegui gravar " + arquivo, e);
         }
     }
 
     private static void definir(List<String> linhas, String chave, String valor) {
-        String linha = chave + "=" + valor.replace("\\", "\\\\").replace("\n", "");
+        String linha = chave + "=" + valor.replace("\\", "\\\\").replace("\n", "").replace("\r", "");
         for (int i = 0; i < linhas.size(); i++) {
             if (linhas.get(i).startsWith(chave + "=")) {
                 linhas.set(i, linha);

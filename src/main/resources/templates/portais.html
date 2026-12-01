@@ -16,6 +16,30 @@
   <h1>Portais e IA</h1>
   <div class="card erro" th:if="${param.erro}" th:text="${param.erro}"></div>
 
+  <div class="card" id="logins">
+    <b>Logins dos portais</b>
+    <p class="mut">Gravados no arquivo <code>.env</code> da pasta do projeto (fora do git, só o seu usuário lê). A senha nunca
+      volta para a tela: em branco, mantém a atual. Sem login aqui, o robô para no portal e espera você entrar à mão.</p>
+    <form th:each="l : ${logins}" class="ia" method="post" th:action="@{/logins}">
+      <input type="hidden" name="site" th:value="${l.site}">
+      <label><span th:text="${l.nome}">Portal</span>
+        <span class="mut" style="font-weight:400" th:text="${l.obs}"></span></label>
+      <label class="largo">E-mail<input type="email" name="email" th:value="${l.email}" autocomplete="off"></label>
+      <label th:if="${!l.soEmail}">Senha<input type="password" name="senha" autocomplete="new-password"
+             th:placeholder="${l.temSenha} ? 'salva — digite para trocar' : 'sem senha'"></label>
+      <span th:if="${l.soEmail}"></span>
+      <div class="row todo">
+        <span class="tag" th:classappend="${!#strings.isEmpty(l.email) and (l.temSenha or l.soEmail)} ? 'ativa' : 'inativa'"
+              th:text="${!#strings.isEmpty(l.email) and (l.temSenha or l.soEmail)} ? 'configurado' : 'não configurado'"></span>
+        <span style="flex:1"></span>
+        <button>Salvar</button>
+        <button class="del" formaction="#" th:formaction="@{/logins/{s}/remover(s=${l.site})}"
+                th:if="${!#strings.isEmpty(l.email) or l.temSenha}"
+                onclick="return confirm('Apagar este login do .env?')">Apagar</button>
+      </div>
+    </form>
+  </div>
+
   <div class="card" id="ia">
     <b>Provedores de IA</b>
     <p class="mut">Tentados por ordem (menor primeiro); dentro de cada um, os modelos na ordem da lista. Inativo, sem chave ou sem

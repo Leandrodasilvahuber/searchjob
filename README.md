@@ -61,7 +61,7 @@ Quem clona começa com o sistema vazio e cadastra os próprios dados:
 
 ```bash
 git clone -b v2 https://github.com/Leandrodasilvahuber/searchjob.git && cd searchjob
-cp .env.exemplo .env      # logins dos portais (opcional: o login também pode ser feito à mão no Firefox do robô)
+cp .env.exemplo .env      # opcional: os logins também se configuram na tela Portais e IA, ou à mão no Firefox do robô
 mkdir -p entrada          # coloque aqui os seus CVs em PDF e, se tiver, o respostas_candidaturas.md
 ./run.sh                  # ou ./instalar.sh para gerar o atalho
 ```
@@ -167,6 +167,7 @@ em "enviar", para nunca candidatar duas vezes.
 | **CVs** | Palavras-chave de stack e texto extraído de cada CV; editar e excluir. |
 | **Dados fixos** | Nome, e-mail, telefone etc. (chave/valor, editável). |
 | **Preferências** | Pretensão, recência, termos, filtros (chave/valor, editável). |
+| **Portais e IA** | Logins dos portais (gravados no `.env`, a senha nunca volta para a tela) e provedores de IA do fallback. |
 | **Configuração** | Modo, portais, dry-run, `max_vagas`, dados da IA. |
 | **⏻ Encerrar serviço** | Para a sessão, fecha o Firefox e derruba o serviço. |
 
@@ -226,6 +227,11 @@ Tocam em fila, um por vez, com o volume do stream em 300% (o do sistema é o que
 | Fim da sessão (não toca se você parou) | `alarm-clock-elapsed` |
 
 ## Login
+
+Quem clona o projeto começa sem login nenhum: `.env`, perfis dos navegadores e banco ficam fora do git. Configure os
+seus na aba **Portais e IA** → **Logins dos portais** (LinkedIn, Gupy, Catho, Indeed, conta Google e um login padrão
+para os demais). A tela grava no `.env` da pasta do projeto, com permissão 600. Ela mostra o e-mail, mas a senha
+nunca volta para a página: deixar a senha em branco mantém a atual. Sólides e ProgramaThor usam o login do LinkedIn.
 
 O robô não entra sozinho nos portais. Ao trocar de portal ele confere a sessão; deslogado, abre a tela de login no
 Firefox do robô, toca o bip e espera você entrar e clicar em **Resolvido** (ou **Pular**). Marque "lembrar-me" para a
