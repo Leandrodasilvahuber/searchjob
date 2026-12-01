@@ -27,8 +27,8 @@ class MdParsingTest {
 
     @Test
     void regrasPadraoPorNomeDoCv() {
-        assertEquals("node,typescript,express,full stack js,react,next", MdImporter.regrasPadrao("Leandro_Huber_CV_NodeJS"));
-        assertEquals("php,laravel,vue,cakephp,symfony", MdImporter.regrasPadrao("Leandro_Huber_CV_PHP_Laravel"));
+        assertEquals("node,typescript,express,full stack js,react,next", MdImporter.regrasPadrao("Fulano_Silva_CV_NodeJS"));
+        assertEquals("php,laravel,vue,cakephp,symfony", MdImporter.regrasPadrao("Fulano_Silva_CV_PHP_Laravel"));
         assertEquals("", MdImporter.regrasPadrao("Outro"));
     }
 }

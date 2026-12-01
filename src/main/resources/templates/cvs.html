@@ -6,7 +6,7 @@
 <main>
   <h1>Currículos</h1>
   <p class="mut">As palavras-chave (separadas por vírgula) decidem qual CV usar; em empate vale o NodeJS. O texto extraído é o que a IA lê.</p>
-  <p class="mut" th:if="${itens.isEmpty()}">Nenhum CV importado. Confira <code>searchjob.pasta-origem</code> no application.yml.</p>
+  <p class="mut" th:if="${itens.isEmpty()}">Nenhum CV importado. Coloque os PDFs na pasta <code>entrada/</code> (ou em <code>SEARCHJOB_PASTA_ORIGEM</code> do .env) e reinicie.</p>
   <div class="card" th:each="c : ${itens}">
     <form th:action="@{/cvs/{id}/salvar(id=${c.id})}" method="post">
       <b th:text="${c.nome}"></b> <span class="mut" th:text="${c.arquivoPdf}"></span>

@@ -12,10 +12,10 @@
 ### 1.1 Dados fixos (`dado_fixo` — tabela usada pelo `CvContexto.dadosParaPrompt()`)
 
 ```
-nome=Leandro Silva
-email=leandro.silva@email.com
-linkedin=https://linkedin.com/in/leandro-silva
-github=https://github.com/leandro-silva
+nome=Fulano de Tal
+email=fulano.tal@email.com
+linkedin=https://linkedin.com/in/fulano-tal
+github=https://github.com/fulano-tal
 telefone=(11) 98765-4321
 cidade=São Paulo
 estado=SP
@@ -82,10 +82,10 @@ Experiência Relevante:
 
 Dados do candidato:
 {
-  "nome": "Leandro Silva",
-  "email": "leandro.silva@email.com",
-  "linkedin": "https://linkedin.com/in/leandro-silva",
-  "github": "https://github.com/leandro-silva",
+  "nome": "Fulano de Tal",
+  "email": "fulano.tal@email.com",
+  "linkedin": "https://linkedin.com/in/fulano-tal",
+  "github": "https://github.com/fulano-tal",
   "telefone": "(11) 98765-4321",
   "cidade": "São Paulo",
   "estado": "SP",
@@ -257,10 +257,10 @@ Regras:
 
    -- Inserir dados fixos
    INSERT INTO dado_fixo (chave, valor) VALUES
-   ('nome', 'Leandro Silva'),
-   ('email', 'leandro.silva@email.com'),
-   ('linkedin', 'https://linkedin.com/in/leandro-silva'),
-   ('github', 'https://github.com/leandro-silva'),
+   ('nome', 'Fulano de Tal'),
+   ('email', 'fulano.tal@email.com'),
+   ('linkedin', 'https://linkedin.com/in/fulano-tal'),
+   ('github', 'https://github.com/fulano-tal'),
    ('telefone', '(11) 98765-4321'),
    ('cidade', 'São Paulo'),
    ('estado', 'SP'),

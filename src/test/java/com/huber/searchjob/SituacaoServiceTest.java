@@ -127,7 +127,7 @@ class SituacaoServiceTest extends BaseIT {
     void campoDiscursivoEGeradoSobMedidaParaCadaVagaSemConfirmacao() {
         when(ia.configurado()).thenReturn(true);
         when(ia.conversar(any(), any())).thenReturn("Texto A", "Texto B");
-        var cv = new com.huber.searchjob.db.Cv(1L, "Leandro_Huber_CV_NodeJS", "", "15 anos de experiência", "");
+        var cv = new com.huber.searchjob.db.Cv(1L, "Fulano_Silva_CV_NodeJS", "", "15 anos de experiência", "");
         int antes = textos.recentes().size();
         Resultado a = service.resolver("Gupy", "Apresente-se para a vaga", "Acme — Dev Node", cv, true, () -> true);
         Resultado b = service.resolver("Gupy", "Apresente-se para a vaga", "Beta — Dev PHP", cv, true, () -> true);

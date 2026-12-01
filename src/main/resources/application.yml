@@ -15,5 +15,5 @@ spring:
       mode: always
       schema-locations: classpath:schema.sql
 searchjob:
-  # pasta com os CVs em PDF e o respostas_candidaturas.md (usada pelo importador)
-  pasta-origem: "/home/huber/Área de Trabalho/buscar trabalho automatico"
+  # pasta com os CVs em PDF e o respostas_candidaturas.md (usada pelo importador; troque com SEARCHJOB_PASTA_ORIGEM no .env)
+  pasta-origem: "${SEARCHJOB_PASTA_ORIGEM:entrada}"
