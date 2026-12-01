@@ -28,7 +28,7 @@ public class CvContexto {
         this.situacoes = situacoes;
     }
 
-    /** Texto completo do primeiro CV com texto (hoje há um só: Leandro_Huber_CV, a fonte de verdade). */
+    /** Texto completo do primeiro CV com texto (hoje há um só: Fulano_Silva_CV, a fonte de verdade). */
     public String textoCvs() {
         return cvs.todos().stream().filter(c -> c.textoExtraido() != null && !c.textoExtraido().isBlank())
                 .map(c -> "### " + c.nome() + "\n" + c.textoExtraido())

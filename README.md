@@ -46,13 +46,28 @@ mudar o código, rode o `./instalar.sh` de novo para atualizar o executável.
 Para parar, use o botão **⏻ Encerrar serviço** no menu da tela. Ele para a sessão, fecha o Firefox do robô e derruba a
 JVM, liberando a memória. Para subir de novo, rode `./run.sh` outra vez.
 
-Na **primeira subida** o sistema importa de `searchjob.pasta-origem` (`application.yml`):
+Na **primeira subida** o sistema importa da pasta `entrada/` do projeto (ou da que estiver em `SEARCHJOB_PASTA_ORIGEM` no `.env`):
 
 - `respostas_candidaturas.md` → dados fixos, situações (perguntas já respondidas) e histórico de candidaturas;
 - os PDFs dos CVs → texto extraído com `pdftotext` e palavras-chave de stack por CV.
 
 Depois disso a importação **não roda mais** (flag `md_importado` em Configuração) e o SQLite passa a ser a fonte da
 verdade: o que você apagar na tela não volta. Para reimportar, apague a chave `md_importado`.
+
+### Instalar em outra máquina (começa zerado)
+
+O repositório não leva dado pessoal de ninguém: banco (`data/`), CVs, `.env` e a pasta `entrada/` ficam fora do git.
+Quem clona começa com o sistema vazio e cadastra os próprios dados:
+
+```bash
+git clone -b v2 https://github.com/Leandrodasilvahuber/searchjob.git && cd searchjob
+cp .env.exemplo .env      # logins dos portais (opcional: o login também pode ser feito à mão no Firefox do robô)
+mkdir -p entrada          # coloque aqui os seus CVs em PDF e, se tiver, o respostas_candidaturas.md
+./run.sh                  # ou ./instalar.sh para gerar o atalho
+```
+
+Depois, na tela, preencha **Dados fixos** (nome, e-mail, telefone, cidade…), **Preferências** (termos de busca,
+cidade da busca, pretensão) e a chave da IA em **Configuração**. Para zerar de novo, pare o sistema e apague `data/`.
 
 ### Primeiro uso, passo a passo
 

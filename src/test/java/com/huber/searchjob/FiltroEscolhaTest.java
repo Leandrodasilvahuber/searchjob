@@ -30,9 +30,9 @@ class FiltroEscolhaTest extends BaseIT {
         importer.importar(Path.of("/nao/existe")); // só sementes de preferências
         // o banco de teste é compartilhado entre as classes: outras deixam CVs com outros nomes
         jdbc.sql("DELETE FROM cv").update();
-        cvs.salvar("Leandro_Huber_CV_NodeJS", "", "", "node,typescript,express,react");
-        cvs.salvar("Leandro_Huber_CV_PHP_Laravel", "", "", "php,laravel,vue");
-        cvs.salvar("Leandro_Huber_CV_Sistemas_Distribuidos", "", "", "kafka,microsservi,java,spring");
+        cvs.salvar("Fulano_Silva_CV_NodeJS", "", "", "node,typescript,express,react");
+        cvs.salvar("Fulano_Silva_CV_PHP_Laravel", "", "", "php,laravel,vue");
+        cvs.salvar("Fulano_Silva_CV_Sistemas_Distribuidos", "", "", "kafka,microsservi,java,spring");
     }
 
     private Vaga vaga(String cargo, String desc, LocalDate pub) {
@@ -49,24 +49,24 @@ class FiltroEscolhaTest extends BaseIT {
     @Test
     void escolheCvPelaStack() {
         LocalDate hoje = LocalDate.now();
-        assertEquals("Leandro_Huber_CV_PHP_Laravel", escolha.escolher(vaga("Dev Laravel", "php vue", hoje)).orElseThrow().nome());
-        assertEquals("Leandro_Huber_CV_Sistemas_Distribuidos", escolha.escolher(vaga("Dev Java", "kafka microsserviços spring", hoje)).orElseThrow().nome());
-        assertEquals("Leandro_Huber_CV_NodeJS", escolha.escolher(vaga("Dev", "nada conhecido", hoje)).orElseThrow().nome());
+        assertEquals("Fulano_Silva_CV_PHP_Laravel", escolha.escolher(vaga("Dev Laravel", "php vue", hoje)).orElseThrow().nome());
+        assertEquals("Fulano_Silva_CV_Sistemas_Distribuidos", escolha.escolher(vaga("Dev Java", "kafka microsserviços spring", hoje)).orElseThrow().nome());
+        assertEquals("Fulano_Silva_CV_NodeJS", escolha.escolher(vaga("Dev", "nada conhecido", hoje)).orElseThrow().nome());
     }
 
     @Test
     void javaNaoCasaComJavascript() {
         LocalDate hoje = LocalDate.now();
         // nenhuma stack clara: nada de mandar o CV de Java por engano
-        assertEquals("Leandro_Huber_CV_NodeJS", escolha.escolher(vaga("Dev", "experiência sólida em javascript", hoje)).orElseThrow().nome());
+        assertEquals("Fulano_Silva_CV_NodeJS", escolha.escolher(vaga("Dev", "experiência sólida em javascript", hoje)).orElseThrow().nome());
     }
 
     @Test
     void priorizaLideranca() {
         LocalDate hoje = LocalDate.now();
-        assertEquals("Leandro_Huber_CV_Sistemas_Distribuidos",
+        assertEquals("Fulano_Silva_CV_Sistemas_Distribuidos",
                 escolha.escolher(vaga("Arquiteto de Software Sênior", "php laravel", hoje)).orElseThrow().nome());
-        assertEquals("Leandro_Huber_CV_Sistemas_Distribuidos",
+        assertEquals("Fulano_Silva_CV_Sistemas_Distribuidos",
                 escolha.escolher(vaga("Tech Lead Node", "typescript", hoje)).orElseThrow().nome());
     }
 

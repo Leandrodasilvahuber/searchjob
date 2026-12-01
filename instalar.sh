@@ -14,6 +14,9 @@ APPS="$HOME/.local/share/applications"
 DESKTOP="$(xdg-user-dir DESKTOP 2>/dev/null || echo "$HOME/Área de Trabalho")"
 
 cd "$DIR"
+# instalação nova começa zerada: sem banco, sem CVs; cada um preenche os seus dados
+[[ -f .env ]] || install -m 600 .env.exemplo .env
+mkdir -p entrada
 if [[ "${1:-}" == "--sem-testes" ]]; then mvn -q package -DskipTests; else mvn -q package; fi
 
 mkdir -p "$LIB" "$BIN" "$ICONES" "$APPS" "$DESKTOP"

@@ -14,7 +14,7 @@ class GupyAnexoTextoTest {
         Field f = GupyDriver.class.getDeclaredField("ARQUIVO_ANEXADO");
         f.setAccessible(true);
         Pattern p = (Pattern) f.get(null);
-        assertTrue(p.matcher("anexe seu currículo *\ncv-leandro_2026.pdf\nremover").find());
+        assertTrue(p.matcher("anexe seu currículo *\ncv-fulano_2026.pdf\nremover").find());
         assertTrue(p.matcher("curriculo.docx").find());
         assertFalse(p.matcher("anexe seu currículo *\nformatos aceitos: .pdf, .doc\nadicionar arquivo").find());
         assertFalse(p.matcher("tamanho máximo 5mb (pdf)").find());

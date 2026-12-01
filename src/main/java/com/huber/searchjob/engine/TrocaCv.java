@@ -79,8 +79,8 @@ final class TrocaCv {
     }
 
     /**
-     * Elemento da lista que mostra exatamente este arquivo. Nome exato: "Leandro_Huber_CV.pdf" não pode casar com
-     * "Leandro_Huber_cv_b.pdf" (o do outro sistema), nem o contrário.
+     * Elemento da lista que mostra exatamente este arquivo. Nome exato: "Fulano_Silva_CV.pdf" não pode casar com
+     * "Fulano_Silva_cv_b.pdf" (o do outro sistema), nem o contrário.
      */
     static WebElement itemDoArquivo(WebDriver d, String nome) {
         Pattern exato = padraoExato(nome);
