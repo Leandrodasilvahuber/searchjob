@@ -100,11 +100,27 @@ public class GupyDriver implements PortalDriver {
             if (r.statusCode() / 100 != 2) throw new IllegalStateException("Gupy busca HTTP " + r.statusCode());
             JsonNode data = JSON.readTree(r.body()).path("data");
             if (!data.isArray() || data.isEmpty()) break;
-            for (JsonNode j : data) out.add(paraVaga(j));
+            for (JsonNode j : data) {
+                Vaga v = paraVaga(j);
+                if (daGupy(v.url())) out.add(v);
+            }
             if (data.size() < 100) break;
         }
         out.sort(Vaga.MAIS_RECENTE);
         return out.size() > max ? out.subList(0, max) : out;
+    }
+
+    /**
+     * Só vagas em *.gupy.io. A busca também traz vagas do vaga-ja.com ("Vaga Já, da Gupy"): formulário anônimo, fora
+     * da conta Gupy, que pode registrar a candidatura já no primeiro "Continuar" (inclusive em dry-run).
+     */
+    static boolean daGupy(String url) {
+        try {
+            String host = URI.create(url).getHost();
+            return host != null && (host.equals("gupy.io") || host.endsWith(".gupy.io"));
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
     }
 
     static Vaga paraVaga(JsonNode j) {
