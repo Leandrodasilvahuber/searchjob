@@ -88,7 +88,8 @@ public class MdImporter {
             }
         }
         int v = importarCvs(pasta);
-        if (Files.exists(md)) kv.put(KvRepo.CONFIG, "md_importado", "true");
+        // marca sempre, com ou sem o .md: sem a marca, os PDFs da pasta voltavam a cada subida (CV apagado na tela ressuscitava)
+        kv.put(KvRepo.CONFIG, "md_importado", "true");
         Resultado r = new Resultado(d, s, c, v);
         log.info("Importação concluída: {}", r);
         return r;
