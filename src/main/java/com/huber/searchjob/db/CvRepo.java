@@ -13,8 +13,14 @@ public class CvRepo {
         this.jdbc = jdbc;
     }
 
+    /**
+     * CVs com palavras-chave de stack vêm primeiro: o primeiro da lista é o CV padrão e o que vai à IA como currículo.
+     * Só por nome, um CV "..._atendimento" vinha antes do "..._programador" e a IA avaliava vaga de dev
+     * com o CV de atendimento.
+     */
     public List<Cv> todos() {
-        return jdbc.sql("SELECT id, nome, arquivo_pdf, texto_extraido, regras_stack FROM cv ORDER BY nome")
+        return jdbc.sql("SELECT id, nome, arquivo_pdf, texto_extraido, regras_stack FROM cv "
+                        + "ORDER BY (TRIM(COALESCE(regras_stack, '')) = ''), nome")
                 .query((rs, i) -> new Cv(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5)))
                 .list();
     }

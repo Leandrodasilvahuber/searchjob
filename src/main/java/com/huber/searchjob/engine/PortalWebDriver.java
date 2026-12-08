@@ -491,7 +491,8 @@ public abstract class PortalWebDriver implements PortalDriver {
     }
 
     private Desfecho preencherCampos(WebDriver d, String contexto, Cv cv, BooleanSupplier continuar) {
-        for (WebElement el : d.findElements(By.cssSelector("input[type=text],input[type=url],input[type=number],input:not([type]),textarea"))) {
+        for (WebElement el : d.findElements(By.cssSelector("input[type=text],input[type=email],input[type=tel],input[type=url],input[type=number],"
+                + "input:not([type]),textarea"))) {
             try {
                 if (!el.isDisplayed() || !el.isEnabled()) continue;
                 String atual = el.getAttribute("value");
@@ -575,6 +576,11 @@ public abstract class PortalWebDriver implements PortalDriver {
         }
     }
 
+    static boolean citaOsDoisRegimes(String texto) {
+        String n = " " + Texto.normalizar(texto) + " ";
+        return n.contains(" clt ") && n.contains(" pj ");
+    }
+
     static boolean ehSalario(String pergunta) {
         String n = Texto.normalizar(pergunta);
         return n.contains("salari") || n.contains("pretensao") || n.contains("remuneracao") || n.contains("salary")
@@ -623,6 +629,8 @@ public abstract class PortalWebDriver implements PortalDriver {
     static String ajustar(boolean numerico, String pergunta, String resposta, String maxlength) {
         String r = resposta == null ? "" : resposta.trim();
         Long salario = ehSalario(pergunta) ? valorSalario(pergunta, r) : null;
+        // "pretensão CLT ou PJ? (especifique cada um)" num campo de texto: a resposta com os dois valores fica inteira
+        if (salario != null && !numerico && citaOsDoisRegimes(pergunta) && citaOsDoisRegimes(r)) salario = null;
         if (salario != null)
             r = numerico ? String.valueOf(salario) : String.format(Locale.forLanguageTag("pt-BR"), "%,d", salario);
         else if (ehNumerico(numerico, pergunta)) {

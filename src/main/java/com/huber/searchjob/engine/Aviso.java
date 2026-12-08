@@ -19,14 +19,15 @@ import javax.sound.sampled.AudioSystem;
 import org.springframework.stereotype.Component;
 
 /**
- * Avisos sonoros com trechos de música clássica (domínio público), sintetizados em onda triangular suave e gravados
- * uma vez num WAV temporário.
+ * Avisos sonoros: vinhetas curtas de interface, sintetizadas com timbre de instrumento (parciais com decaimento
+ * próprio, notas que soam por cima umas das outras e um eco leve) e gravadas uma vez num WAV temporário. Cada uma
+ * tem o formato do que avisa:
  * <ul>
- *   <li>enviada: Vivaldi, "A Primavera";</li>
- *   <li>chamar você: Bach, "Minueto em Sol";</li>
- *   <li>login/CAPTCHA: Beethoven, "Für Elise", repetida enquanto espera;</li>
- *   <li>pulada: Tchaikovsky, "O Lago dos Cisnes" (com intervalo mínimo, para rajadas de puladas não virarem barulho);</li>
- *   <li>fim da sessão: Beethoven, "Ode à Alegria".</li>
+ *   <li>enviada: marimba subindo dó-mi-sol-dó, "deu certo";</li>
+ *   <li>chamar você: campainha de sino, "ding-dong";</li>
+ *   <li>login/CAPTCHA: duas batidas que sobem, como uma pergunta, repetidas enquanto espera;</li>
+ *   <li>pulada: duas notas curtas descendo, baixinho (com intervalo mínimo, para rajadas não virarem barulho);</li>
+ *   <li>fim da sessão: arpejo de piano elétrico que pousa num acorde, "concluído".</li>
  * </ul>
  * Os sons tocam em fila, um por vez, com no mínimo {@link #INTERVALO_ENTRE_SONS_MS} de silêncio entre um e outro.
  */
@@ -36,54 +37,55 @@ public class Aviso {
     /** Silêncio mínimo entre dois avisos seguidos, para um não emendar no outro. */
     static final long INTERVALO_ENTRE_SONS_MS = 2000;
     private static final int VOLUME = 65536; // 100%: a síntese já sai na altura certa
-    private static final int TAXA = 22050;
+    private static final int TAXA = 44100;
+    /** Quanto uma nota soa no máximo, antes do eco. */
+    private static final double SOA_MAX_S = 2.2;
 
     // frequências (Hz)
-    private static final double PAUSA = 0;
+    private static final double C4 = 261.63;
+    private static final double E4 = 329.63;
     private static final double G4 = 392.00;
     private static final double A4 = 440.00;
-    private static final double B4 = 493.88;
     private static final double C5 = 523.25;
-    private static final double D5 = 587.33;
     private static final double E5 = 659.25;
-    private static final double F5 = 698.46;
     private static final double G5 = 783.99;
-    private static final double A5 = 880.00;
-    private static final double B5 = 987.77;
     private static final double C6 = 1046.50;
-    private static final double D6 = 1174.66;
-    private static final double E6 = 1318.51;
-    private static final double F6 = 1396.91;
-    private static final double E4 = 329.63;
-    private static final double GS4 = 415.30;
-    private static final double CS5 = 554.37;
-    private static final double DS5 = 622.25;
-    private static final double FS5 = 739.99;
-    private static final double GS5 = 830.61;
 
-    // Melodias: pares {frequência, duração em ms}. Todas clássicas, de domínio público.
+    /** Timbre: parciais (múltiplos da frequência), a força de cada uma e quão rápido cada uma some (1/s). */
+    record Timbre(double[] parciais, double[] forca, double[] queda) {}
 
-    /** Vivaldi, "A Primavera" (Quatro Estações): alegre, para a candidatura enviada. */
-    private static final double[][] ENVIADA = {{E5, 190}, {GS5, 190}, {GS5, 190}, {GS5, 190}, {FS5, 95}, {E5, 95},
-            {B5, 480}, {PAUSA, 60}, {B5, 95}, {A5, 95}, {GS5, 190}, {GS5, 190}, {GS5, 190}, {FS5, 95}, {E5, 95},
-            {B5, 480}, {PAUSA, 60}, {B5, 95}, {A5, 95}, {GS5, 190}, {A5, 95}, {B5, 95}, {A5, 190}, {GS5, 190},
-            {FS5, 380}};
-    /** Bach, "Minueto em Sol": calmo, para chamar você. */
-    private static final double[][] CHAMAR = {{D5, 300}, {G4, 150}, {A4, 150}, {B4, 150}, {C5, 150}, {D5, 300},
-            {G4, 300}, {G4, 300}, {E5, 300}, {C5, 150}, {D5, 150}, {E5, 150}, {FS5, 150}, {G5, 300}, {G4, 300},
-            {G4, 450}};
-    /** Beethoven, "Für Elise": agradável, repetida enquanto espera o login. */
-    private static final double[][] LOGIN = {{E5, 170}, {DS5, 170}, {E5, 170}, {DS5, 170}, {E5, 170}, {B4, 170},
-            {D5, 170}, {C5, 170}, {A4, 420}, {PAUSA, 80}, {C5, 170}, {E5, 170}, {A5, 170}, {B5, 420}, {PAUSA, 80},
-            {E5, 170}, {GS5, 170}, {B5, 170}, {C6, 520}};
-    /** Tchaikovsky, "O Lago dos Cisnes": o tema triste, para a vaga pulada. */
-    private static final double[][] PULADA = {{FS5, 420}, {B4, 140}, {CS5, 140}, {D5, 140}, {E5, 140}, {FS5, 560},
-            {D5, 140}, {FS5, 560}};
-    /** Beethoven, "Ode à Alegria": fim da sessão. */
-    private static final double[][] FIM = {{E5, 260}, {E5, 260}, {F5, 260}, {G5, 260}, {G5, 260}, {F5, 260}, {E5, 260},
-            {D5, 260}, {C5, 260}, {C5, 260}, {D5, 260}, {E5, 260}, {E5, 390}, {D5, 130}, {D5, 520}};
-    /** Melodias por nome (o teste gera os WAVs para ouvir). */
-    static final Map<String, double[][]> MELODIAS = Map.of("enviada", ENVIADA, "chamar", CHAMAR, "login", LOGIN,
+    /** Sino: parciais inarmônicas, longas. */
+    static final Timbre SINO = new Timbre(new double[] {1, 2.0, 2.76, 5.4}, new double[] {1, .35, .22, .08},
+            new double[] {2.2, 3.5, 5, 9});
+    /** Marimba: fundamental redonda e um toque de madeira que some logo. */
+    static final Timbre MARIMBA = new Timbre(new double[] {1, 4.0, 9.2}, new double[] {1, .22, .05},
+            new double[] {4.5, 14, 30});
+    /** Piano elétrico: harmônicos suaves. */
+    static final Timbre PIANO = new Timbre(new double[] {1, 2, 3, 4}, new double[] {1, .38, .14, .06},
+            new double[] {2.6, 4, 6, 8});
+    /** Dedilhado abafado: curto e discreto. */
+    static final Timbre ABAFADO = new Timbre(new double[] {1, 2, 3}, new double[] {1, .2, .05},
+            new double[] {11, 18, 28});
+
+    /** Vinheta: timbre, pico de volume (0..1) e notas {início em ms, frequência, força}. */
+    record Som(Timbre timbre, double pico, double[][] notas) {}
+
+    /** Candidatura enviada: sobe e abre num acorde. */
+    private static final Som ENVIADA = new Som(MARIMBA, 0.62, new double[][] {
+            {0, C5, .8}, {85, E5, .85}, {170, G5, .9}, {290, C6, 1}, {290, G5, .45}});
+    /** Preciso de você: campainha. */
+    private static final Som CHAMAR = new Som(SINO, 0.55, new double[][] {{0, E5, 1}, {430, C5, 1}});
+    /** Login/CAPTCHA: duas batidas que sobem, como uma pergunta. Repete enquanto espera, então é curta e macia. */
+    private static final Som LOGIN = new Som(PIANO, 0.5, new double[][] {
+            {0, A4, .75}, {140, E5, 1}, {620, A4, .7}, {760, E5, .9}});
+    /** Vaga pulada: desce, baixinho. */
+    private static final Som PULADA = new Som(ABAFADO, 0.28, new double[][] {{0, A4, 1}, {110, E4, .9}});
+    /** Fim da sessão: arpejo que pousa num acorde de dó maior. */
+    private static final Som FIM = new Som(PIANO, 0.55, new double[][] {
+            {0, C4, .7}, {110, G4, .7}, {220, C5, .8}, {330, E5, .9}, {450, G5, 1}, {450, C5, .35}, {450, E5, .35}});
+
+    /** Vinhetas por nome (o teste gera os WAVs para ouvir). */
+    static final Map<String, Som> MELODIAS = Map.of("enviada", ENVIADA, "chamar", CHAMAR, "login", LOGIN,
             "pulada", PULADA, "fim", FIM);
 
     private final Map<String, Path> cache = new ConcurrentHashMap<>();
@@ -131,34 +133,63 @@ public class Aviso {
         tocar("pulada", PULADA);
     }
 
-    private void tocar(String nome, double[][] melodia) {
+    private void tocar(String nome, Som melodia) {
         Path som = cache.computeIfAbsent(nome, n -> sintetizar(n, melodia));
         if (som != null) tocarArquivo(som.toString());
     }
 
     /**
-     * Onda triangular (suave), com ataque curto e queda suave em cada nota, sem estalo entre elas.
-     * Null se não der para gravar o WAV (a tela também sinaliza).
+     * Soma as notas (cada parcial com o seu decaimento, ataque de 4 ms para não estalar), deixa umas soarem por cima
+     * das outras, passa por um eco curto e normaliza para o pico da vinheta. Null se não der para gravar o WAV
+     * (a tela também sinaliza).
      */
-    static Path sintetizar(String nome, double[][] melodia) {
+    static Path sintetizar(String nome, Som som) {
         try {
-            int total = 0;
-            for (double[] n : melodia) total += (int) (TAXA * n[1] / 1000);
-            ByteBuffer pcm = ByteBuffer.allocate(total * 2).order(ByteOrder.LITTLE_ENDIAN);
-            for (double[] n : melodia) {
-                int amostras = (int) (TAXA * n[1] / 1000);
-                int ataque = Math.min(amostras / 4, TAXA * 4 / 1000);
-                for (int i = 0; i < amostras; i++) {
-                    double valor = 0;
-                    if (n[0] > 0) {
-                        double fase = (i * n[0] / TAXA) % 1.0;
-                        double queda = Math.pow(1 - i / (double) amostras, 0.6);
-                        double entrada = ataque == 0 ? 1 : Math.min(1, i / (double) ataque);
-                        double onda = 1 - 4 * Math.abs(fase - 0.5); // triangular
-                        valor = onda * queda * entrada * 0.38;
+            double fimMs = 0;
+            for (double[] n : som.notas()) fimMs = Math.max(fimMs, n[0]);
+            int total = (int) (TAXA * (fimMs / 1000 + SOA_MAX_S + 0.35));
+            double[] mix = new double[total];
+            Timbre t = som.timbre();
+            int ataque = TAXA * 4 / 1000;
+            int soa = (int) (TAXA * SOA_MAX_S);
+            int saida = TAXA * 250 / 1000; // últimos 250 ms da nota: some até zero
+            for (double[] n : som.notas()) {
+                int inicio = (int) (TAXA * n[0] / 1000);
+                for (int i = 0; i < soa && inicio + i < total; i++) {
+                    double seg = i / (double) TAXA;
+                    double v = 0;
+                    for (int p = 0; p < t.parciais().length; p++) {
+                        double f = n[1] * t.parciais()[p];
+                        if (f >= TAXA / 2.0) continue;
+                        v += t.forca()[p] * Math.exp(-t.queda()[p] * seg) * Math.sin(2 * Math.PI * f * seg);
                     }
-                    pcm.putShort((short) (valor * Short.MAX_VALUE));
+                    double env = Math.min(1, i / (double) ataque) * Math.min(1, (soa - i) / (double) saida);
+                    mix[inicio + i] += v * env * n[2];
                 }
+            }
+            // eco curto: três atrasos com realimentação baixa, dá corpo sem embolar
+            int[] atrasos = {TAXA * 37 / 1000, TAXA * 53 / 1000, TAXA * 79 / 1000};
+            double[] eco = new double[total];
+            for (int i = 0; i < total; i++) {
+                double e = 0;
+                for (int a : atrasos) if (i >= a) e += (mix[i - a] + eco[i - a]) * 0.22;
+                eco[i] = e / atrasos.length;
+            }
+            double maior = 1e-9;
+            for (int i = 0; i < total; i++) {
+                mix[i] += eco[i] * 0.9;
+                maior = Math.max(maior, Math.abs(mix[i]));
+            }
+            // corta o silêncio do fim (os sons tocam em fila: cauda muda só atrasaria o próximo)
+            int ultimo = total - 1;
+            while (ultimo > 0 && Math.abs(mix[ultimo]) < maior * 0.003) ultimo--;
+            total = Math.min(total, ultimo + 1 + TAXA / 20);
+            ByteBuffer pcm = ByteBuffer.allocate(total * 2).order(ByteOrder.LITTLE_ENDIAN);
+            double ganho = som.pico() / maior;
+            int fade = TAXA / 20;
+            for (int i = 0; i < total; i++) {
+                double fimSuave = Math.min(1, (total - i) / (double) fade);
+                pcm.putShort((short) Math.round(mix[i] * ganho * fimSuave * Short.MAX_VALUE));
             }
             Path arquivo = Files.createTempFile("searchjob-" + nome, ".wav");
             arquivo.toFile().deleteOnExit();

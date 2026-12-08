@@ -16,10 +16,12 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.function.BooleanSupplier;
 import java.util.regex.Pattern;
 import org.openqa.selenium.By;
 import org.openqa.selenium.JavascriptExecutor;
+import org.openqa.selenium.Keys;
 import org.openqa.selenium.OutputType;
 import org.openqa.selenium.StaleElementReferenceException;
 import org.openqa.selenium.TakesScreenshot;
@@ -224,6 +226,17 @@ public class GupyDriver implements PortalDriver {
             Desfecho r = preencherCampos(d, vaga, contexto, cv, continuar);
             if (r != null) return r;
 
+            // aviso "Existem perguntas opcionais que não foram respondidas... Deseja enviar assim mesmo?": as opcionais
+            // ficam em branco de propósito. No dry-run para aqui: depois desse botão não dá para voltar nem editar.
+            WebElement assimMesmo = botaoVisivel(d, "Enviar assim mesmo");
+            if (assimMesmo != null) {
+                if (dryRun)
+                    return new Desfecho(Status.PRONTA_DRY_RUN, "dry-run: parou no aviso de perguntas opcionais (\"Enviar assim mesmo\"), não enviado");
+                ((JavascriptExecutor) d).executeScript("arguments[0].click()", assimMesmo);
+                pausa(2000);
+                return null;
+            }
+
             WebElement botao = null;
             for (int t = 0; t < 10 && botao == null; t++) {
                 botao = proximoBotao(d);
@@ -264,7 +277,10 @@ public class GupyDriver implements PortalDriver {
 
     /** Preenche campos vazios e habilitados usando o rótulo como pergunta. Devolve desfecho se precisar parar. */
     private Desfecho preencherCampos(WebDriver d, Vaga vaga, String contexto, Cv cv, BooleanSupplier continuar) {
-        for (WebElement el : d.findElements(By.cssSelector("input[type=text],input[type=url],input[type=number],input:not([type]),textarea"))) {
+        // type="input" não existe no HTML (o navegador trata como texto), mas é o que a Gupy usa na "Pretensão salarial"
+        for (WebElement el : d.findElements(By.cssSelector(
+                "input[type=text],input[type=email],input[type=tel],input[type=url],input[type=number],input[type=input],"
+                + "input:not([type]),textarea"))) {
             if (!el.isDisplayed() || !el.isEnabled() || !valor(el).isBlank()) continue;
             String pergunta = rotulo(d, el);
             if (pergunta.isBlank()) continue;
@@ -278,12 +294,42 @@ public class GupyDriver implements PortalDriver {
                 case SEM_RESPOSTA -> {
                     return new Desfecho(Status.PRECISA_USUARIO, "sem resposta para: " + pergunta);
                 }
-                default -> escrever(d, el, PortalWebDriver.ajustar(el, pergunta, res.resposta()));
+                default -> {
+                    String valor = PortalWebDriver.ajustar(el, pergunta, res.resposta());
+                    Long reais = PortalWebDriver.ehSalario(pergunta) && mascaraDeReais(el)
+                            ? PortalWebDriver.valorSalario(pergunta, valor) : null;
+                    if (reais != null) escreverReais(d, el, reais);
+                    else escrever(d, el, valor);
+                }
             }
         }
+        marcarAceites(d);
         Desfecho anexo = anexarCurriculo(d, cv);
         if (anexo != null) return anexo;
         return Radios.preencher(d, situacoes, "Gupy", contexto, cv, continuar);
+    }
+
+    /**
+     * Aceite de termos/privacidade feito com {@code button[role=checkbox]} (Radix/shadcn, ex.: "Candidatura rápida" do
+     * vaga-ja.com): não é input[type=checkbox], então {@link Checkboxes} não o via e o "Continuar" não avançava.
+     */
+    private static final String MARCAR_ACEITES = """
+            var n=0;
+            document.querySelectorAll('[role=checkbox][aria-checked=false]').forEach(function(b){
+              if(!b.getClientRects().length||b.disabled)return;
+              var l=b.id?document.querySelector('label[for="'+b.id+'"]'):null;
+              var t=((l&&l.innerText)||(b.parentElement&&b.parentElement.innerText)||'').toLowerCase();
+              if(/concordo|aceito|li e aceito|termos|privacidade/.test(t)){b.scrollIntoView({block:'center'});b.click();n++;}
+            });
+            return n;
+            """;
+
+    static void marcarAceites(WebDriver d) {
+        try {
+            ((JavascriptExecutor) d).executeScript(MARCAR_ACEITES);
+        } catch (WebDriverException e) {
+            // sem aceite na página ou ela mudou: o laço principal confere de novo
+        }
     }
 
     /** Texto do bloco da pergunta em volta do input de arquivo (o input fica escondido atrás de "Adicionar arquivo"). */
@@ -365,7 +411,11 @@ public class GupyDriver implements PortalDriver {
                             + "e.dispatchEvent(new FocusEvent('focusout',{bubbles:true}));", el, valor);
             if (valor.equals(valor(el))) {
                 // uma tecla real (espaço + apagar) para o React do Gupy registrar o valor escrito por JS
-                el.sendKeys(" ", org.openqa.selenium.Keys.BACK_SPACE);
+                try {
+                    el.sendKeys(" ", org.openqa.selenium.Keys.BACK_SPACE);
+                } catch (WebDriverException e) {
+                    // campo que não aceita teclado ("element not interactable"): o valor por JS já ficou
+                }
                 return;
             }
         } catch (WebDriverException e) {
@@ -373,6 +423,43 @@ public class GupyDriver implements PortalDriver {
         }
         el.clear();
         el.sendKeys(valor);
+    }
+
+    /** Campo com máscara de dinheiro: o exemplo ("Ex: R$ 2.000,00") ou o valor já formatado trazem "R$". */
+    static boolean mascaraDeReais(WebElement el) {
+        return String.valueOf(el.getAttribute("placeholder")).contains("R$") || valor(el).contains("R$");
+    }
+
+    /**
+     * Valor em reais num campo com máscara. Há máscaras que formatam o número inteiro ("6000" → "R$ 6.000,00") e outras
+     * que enchem os centavos primeiro ("6000" → "R$ 60,00"): digita, confere o que ficou e, se virou centavos, digita de
+     * novo com "00" no fim. Digitação de verdade: a máscara só reage a tecla.
+     */
+    static void escreverReais(WebDriver d, WebElement el, long reais) {
+        ((JavascriptExecutor) d).executeScript("arguments[0].scrollIntoView({block:'center'})", el);
+        String[] tentativas = {String.valueOf(reais), reais + "00"};
+        for (String t : tentativas) {
+            el.sendKeys(Keys.chord(Keys.CONTROL, "a"), Keys.DELETE);
+            el.sendKeys(t);
+            pausa(300);
+            if (Long.valueOf(reais).equals(lerReais(valor(el)))) return;
+        }
+        // máscara desconhecida: escreve formatado, como uma pessoa
+        escrever(d, el, String.format(Locale.forLanguageTag("pt-BR"), "%,d", reais));
+    }
+
+    /** "R$ 6.000,00" → 6000; "R$ 60,00" → 60; null se não houver número. */
+    static Long lerReais(String texto) {
+        String s = texto == null ? "" : texto.replaceAll("[^0-9,.]", "");
+        if (s.isEmpty()) return null;
+        int virgula = s.lastIndexOf(',');
+        String inteiro = (virgula >= 0 ? s.substring(0, virgula) : s).replace(".", "").replace(",", "");
+        if (inteiro.isEmpty()) return 0L;
+        try {
+            return Long.parseLong(inteiro);
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 
     /**
@@ -399,11 +486,18 @@ public class GupyDriver implements PortalDriver {
 
     private static WebElement proximoBotao(WebDriver d) {
         for (String t : BOTOES) {
-            String alvo = Texto.normalizar(t);
-            for (WebElement b : d.findElements(By.tagName("button"))) {
-                if (b.isDisplayed() && b.isEnabled() && Texto.normalizar(b.getText()).equals(alvo)
-                        && !"true".equals(b.getAttribute("aria-disabled"))) return b;
-            }
+            WebElement b = botaoVisivel(d, t);
+            if (b != null) return b;
+        }
+        return null;
+    }
+
+    /** Botão visível e habilitado com exatamente este texto (sem acento/caixa), ou null. */
+    static WebElement botaoVisivel(WebDriver d, String texto) {
+        String alvo = Texto.normalizar(texto);
+        for (WebElement b : d.findElements(By.tagName("button"))) {
+            if (b.isDisplayed() && b.isEnabled() && Texto.normalizar(b.getText()).equals(alvo)
+                    && !"true".equals(b.getAttribute("aria-disabled"))) return b;
         }
         return null;
     }

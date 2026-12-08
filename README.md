@@ -216,15 +216,16 @@ preenche campos de texto e clica no próximo botão. Só campos de texto são pr
 
 ## Sons
 
-Tocam em fila, um por vez, com o volume do stream em 300% (o do sistema é o que você configurou).
+Vinhetas curtas sintetizadas pelo próprio app (`Aviso.java`), com timbre de instrumento. Tocam em fila, um por vez,
+com 2 s de silêncio entre elas. Para ouvir: `mvn test -Dtest=AvisoSonsTest` grava os WAVs em `target/sons/`.
 
 | Evento | Som |
 |---|---|
-| Preciso de você (pendência) | `complete` |
-| Candidatura enviada | `bell` |
-| Vaga pulada | `message-new-instant` (no máximo um a cada 3 s) |
-| Login ou CAPTCHA | `phone-incoming-call` |
-| Fim da sessão (não toca se você parou) | `alarm-clock-elapsed` |
+| Candidatura enviada | marimba subindo dó-mi-sol-dó, "deu certo" (~1,7 s) |
+| Preciso de você (pendência) | campainha de sino, "ding-dong" (~2,5 s) |
+| Login ou CAPTCHA | duas batidas que sobem, como uma pergunta, em piano elétrico; repete enquanto espera (~2,8 s) |
+| Vaga pulada | duas notas curtas descendo, baixinho (~0,7 s; no máximo uma a cada 8 s) |
+| Fim da sessão (não toca se você parou) | arpejo de piano elétrico que pousa num acorde, "concluído" (~2,5 s) |
 
 ## Login
 
