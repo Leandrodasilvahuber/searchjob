@@ -43,7 +43,14 @@ public class SemeiaConfig implements ApplicationRunner {
         padrao(KvRepo.DADO, "disponibilidade_inicio", "Imediata.");
         padrao(KvRepo.PREF, Localidade.PRESENCIAL, Localidade.PRESENCIAL_PADRAO);
         padrao(KvRepo.PREF, Localidade.HIBRIDO, Localidade.HIBRIDO_PADRAO);
-        padrao(KvRepo.PREF, "somente_remoto", "sim");
+        padrao(KvRepo.PREF, "somente_remoto", "nao");
+        // uma vez só (dez/2026): a busca passou a aceitar Nordeste e MG em presencial, híbrido e remoto
+        if (!kv.booleano(KvRepo.CONFIG, "migrou_nordeste_mg", false)) {
+            kv.put(KvRepo.PREF, Localidade.PRESENCIAL, Localidade.NORDESTE_MG);
+            kv.put(KvRepo.PREF, Localidade.HIBRIDO, Localidade.NORDESTE_MG);
+            kv.put(KvRepo.PREF, "somente_remoto", "nao");
+            kv.put(KvRepo.CONFIG, "migrou_nordeste_mg", "true");
+        }
         padrao(KvRepo.PREF, "salario_minimo", "2000");
         padrao(KvRepo.PREF, "junior_stacks", com.huber.searchjob.engine.FiltroVaga.JUNIOR_STACKS_PADRAO);
         kv.remover(KvRepo.CONFIG, "relatorio_desktop");

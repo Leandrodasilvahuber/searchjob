@@ -46,7 +46,7 @@ public class FiltroVaga {
 
     /** Preferência {@code somente_remoto} ("sim" liga): presencial e híbrido são descartados em qualquer estado. */
     public boolean somenteRemoto() {
-        return Texto.normalizar(kv.get(KvRepo.PREF, "somente_remoto", "sim")).matches("sim|s|true|1");
+        return Texto.normalizar(kv.get(KvRepo.PREF, "somente_remoto", "nao")).matches("sim|s|true|1");
     }
 
     private static boolean remota(String t) {

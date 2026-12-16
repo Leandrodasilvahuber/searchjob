@@ -14,10 +14,12 @@ import java.util.stream.Collectors;
  * {@code presencial_estados} e {@code hibrido_estados}. Uma regra só para o filtro de vagas, as respostas fixas e o prompt.
  */
 public final class Localidade {
+    /** Os nove estados do Nordeste e Minas Gerais: presencial, híbrido e remoto. */
+    public static final String NORDESTE_MG = "al,ba,ce,ma,pb,pe,pi,rn,se,mg";
     public static final String PRESENCIAL = "presencial_estados";
     public static final String HIBRIDO = "hibrido_estados";
-    public static final String PRESENCIAL_PADRAO = "ba";
-    public static final String HIBRIDO_PADRAO = "ba,mg";
+    public static final String PRESENCIAL_PADRAO = NORDESTE_MG;
+    public static final String HIBRIDO_PADRAO = NORDESTE_MG;
 
     private static final Map<String, String> NOMES = Map.ofEntries(Map.entry("acre", "ac"), Map.entry("alagoas", "al"),
             Map.entry("amapa", "ap"), Map.entry("amazonas", "am"), Map.entry("bahia", "ba"), Map.entry("ceara", "ce"),
@@ -36,7 +38,17 @@ public final class Localidade {
             Map.entry("brasilia", "df"), Map.entry("campinas", "sp"), Map.entry("goiania", "go"), Map.entry("manaus", "am"),
             Map.entry("belem", "pa"), Map.entry("vitoria", "es"), Map.entry("natal", "rn"), Map.entry("joao pessoa", "pb"),
             Map.entry("maceio", "al"), Map.entry("aracaju", "se"), Map.entry("teresina", "pi"), Map.entry("sao luis", "ma"),
-            Map.entry("cuiaba", "mt"), Map.entry("campo grande", "ms"));
+            Map.entry("cuiaba", "mt"), Map.entry("campo grande", "ms"),
+            // Nordeste e MG (região aceita): cidades grandes do interior que aparecem sem o estado
+            Map.entry("vitoria da conquista", "ba"), Map.entry("ilheus", "ba"), Map.entry("itabuna", "ba"),
+            Map.entry("juazeiro", "ba"), Map.entry("juazeiro do norte", "ce"), Map.entry("sobral", "ce"),
+            Map.entry("caucaia", "ce"), Map.entry("olinda", "pe"), Map.entry("jaboatao dos guararapes", "pe"),
+            Map.entry("caruaru", "pe"), Map.entry("petrolina", "pe"), Map.entry("campina grande", "pb"),
+            Map.entry("mossoro", "rn"), Map.entry("parnamirim", "rn"), Map.entry("arapiraca", "al"),
+            Map.entry("imperatriz", "ma"), Map.entry("parnaiba", "pi"), Map.entry("nossa senhora do socorro", "se"),
+            Map.entry("juiz de fora", "mg"), Map.entry("betim", "mg"), Map.entry("uberaba", "mg"),
+            Map.entry("montes claros", "mg"), Map.entry("ipatinga", "mg"), Map.entry("governador valadares", "mg"),
+            Map.entry("nova lima", "mg"), Map.entry("pocos de caldas", "mg"));
     private static final Set<String> SIGLAS = Set.copyOf(NOMES.values());
     /** Sigla em maiúsculas depois de "/", "-", "," ou "(" ("Botucatu/SP", "Recife - PE"): "se" e "para" soltos são palavras. */
     private static final Pattern SIGLA = Pattern.compile("[/,(\\-–]\\s*([A-Z]{2})\\b");

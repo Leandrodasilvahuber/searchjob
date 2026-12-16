@@ -45,10 +45,11 @@ class RespostasFixasTest {
     }
 
     @Test
-    void hibridoEmMgEPresencialEmSalvadorEhSim() {
+    void presencialOuHibridoNoNordesteEMgEhSim() {
         assertEquals("Sim", r("Você tem disponibilidade para o modelo híbrido em Belo Horizonte? [opções: Não | Sim]", BH).orElseThrow());
         assertEquals("Sim.", r("Pode trabalhar presencialmente em Salvador?", REMOTO).orElseThrow());
-        assertTrue(r("Pode trabalhar presencial em Belo Horizonte?", REMOTO).orElseThrow().startsWith("Não"), "MG só híbrido");
+        assertEquals("Sim.", r("Pode trabalhar presencial em Belo Horizonte?", REMOTO).orElseThrow());
+        assertEquals("Sim.", r("Tem disponibilidade para trabalho presencial em Recife?", REMOTO).orElseThrow());
     }
 
     @Test

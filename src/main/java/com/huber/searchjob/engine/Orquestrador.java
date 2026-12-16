@@ -566,7 +566,7 @@ public class Orquestrador {
         }
         Vaga v = driver.detalhar(vaga);
         // júnior permitida pela stack olha também a descrição: refaz com a vaga detalhada
-        // recência, vaga em inglês e local claro (presencial/híbrido fora de BA/MG) por código; o resto fica com a IA
+        // recência, vaga em inglês e local claro (presencial/híbrido fora do Nordeste e MG) por código; o resto fica com a IA
         Optional<String> descarte = filtro.motivoTitulo(v).or(() -> filtro.motivoIdioma(v))
                 .or(() -> filtro.motivoRecencia(v, LocalDate.now()))
                 .or(() -> filtro.motivoLocal(v)).or(() -> filtro.motivoSalario(v));

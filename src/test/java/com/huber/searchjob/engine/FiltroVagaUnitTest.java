@@ -50,9 +50,13 @@ class FiltroVagaUnitTest {
     }
 
     @Test
-    void localPresencialSoNaBahiaEHibridoNaBahiaOuMg() {
+    void localPresencialEHibridoSoNoNordesteEMg() {
         assertTrue(filtro.motivoLocal(local("Porto Alegre Rio Grande do Sul Brasil", "on-site")).isPresent());
-        assertTrue(filtro.motivoLocal(local("Belo Horizonte, MG", "presencial")).isPresent());
+        assertTrue(filtro.motivoLocal(local("Belo Horizonte, MG", "presencial")).isEmpty());
+        assertTrue(filtro.motivoLocal(local("Recife - PE", "presencial")).isEmpty());
+        assertTrue(filtro.motivoLocal(local("Fortaleza, Ceará", "hybrid")).isEmpty());
+        assertTrue(filtro.motivoLocal(local("Juiz de Fora", "presencial")).isEmpty());
+        assertTrue(filtro.motivoLocal(local("São Paulo, SP", "presencial")).isPresent());
         assertTrue(filtro.motivoLocal(local("Salvador Bahia Brasil", "on-site")).isEmpty());
         assertTrue(filtro.motivoLocal(local("Belo Horizonte, Minas Gerais, Brasil (Híbrido)", "")).isEmpty());
         assertTrue(filtro.motivoLocal(local("Florianópolis - SC", "hybrid")).isPresent());
