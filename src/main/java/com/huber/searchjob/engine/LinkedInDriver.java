@@ -121,6 +121,35 @@ public class LinkedInDriver extends PortalWebDriver {
         return ".jobs-description__content,.jobs-box__html-content,#job-details,.jobs-description,.description__text";
     }
 
+    /**
+     * "Lembrete de segurança na pesquisa de vagas": modal sem role=dialog cujo "Continuar candidatura" é um link. Ele
+     * cobre o formulário da Candidatura simplificada e o laço caía em "nenhum botão de avanço/envio encontrado".
+     */
+    static final String CONTINUAR_LEMBRETE = """
+            var els=document.querySelectorAll('button,a,[role=button]');
+            for(var i=0;i<els.length;i++){var e=els[i],r=e.getBoundingClientRect();
+              var t=(e.innerText||'').toLowerCase().replace(/\\s+/g,' ').trim();
+              if(r.width>0&&r.height>0&&(t.indexOf('continuar candidatura')==0||t=='continue applying')){e.click();return true;}}
+            return false;
+            """;
+
+    @Override
+    protected java.util.Optional<Desfecho> casoEspecial(org.openqa.selenium.WebDriver d, String corpo) {
+        fecharLembreteDeSeguranca(d, corpo);
+        return java.util.Optional.empty();
+    }
+
+    /** Clica em "Continuar candidatura" quando o lembrete de segurança está na tela. */
+    protected static void fecharLembreteDeSeguranca(org.openqa.selenium.WebDriver d, String corpo) {
+        String c = Texto.normalizar(corpo);
+        if (!c.contains("lembrete de seguranca") && !c.contains("job search safety")) return;
+        try {
+            if (Boolean.TRUE.equals(((org.openqa.selenium.JavascriptExecutor) d).executeScript(CONTINUAR_LEMBRETE))) pausa(2000);
+        } catch (org.openqa.selenium.WebDriverException e) {
+            // modal recriado: o próximo passo do laço tenta de novo
+        }
+    }
+
     @Override
     protected String[] botoesAvanco() {
         return new String[] {"Avançar", "Revisar", "Avaliar", "Próximo", "Continuar", "Next", "Review", "Candidatura simplificada", "Easy Apply"};

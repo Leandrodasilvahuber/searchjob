@@ -235,7 +235,7 @@ public class SituacaoService {
             if (!valor.isEmpty()) return new Resultado(Tipo.APLICADA, valor, 0);
         }
         if (sensivel(pergunta)) return new Resultado(Tipo.SENSIVEL, null, 0); // a vaga é pulada
-        Optional<String> fixa = fixas.responder(pergunta, contextoVaga);
+        Optional<String> fixa = fixas.responder(pergunta, contextoVaga, portal);
         if (fixa.isPresent()) return new Resultado(Tipo.APLICADA, fixa.get(), 0);
 
         String hash = Texto.hash(pergunta);
@@ -460,6 +460,8 @@ public class SituacaoService {
      */
     String completarMultipla(String pergunta, String resposta) {
         if (!pergunta.startsWith(Checkboxes.MARCADOR) || !pergunta.contains("[opções:")) return resposta;
+        // grupo Sim/Não em checkbox: "sim" e "não" aparecem no texto do CV e ele marcava as duas ("Não | Sim")
+        if (RespostasFixas.simOuNao(RespostasFixas.opcoes(pergunta))) return resposta;
         String fonte = " " + Texto.normalizar(contexto.textoCvs() + " " + kv.get(KvRepo.DADO, "conhecimentos_fora_do_cv", "")) + " ";
         Set<String> proibida = new HashSet<>();
         for (String t : kv.get(KvRepo.PREF, "stack_proibida", "").split(","))
@@ -469,7 +471,8 @@ public class SituacaoService {
         boolean somou = false;
         for (String op : RespostasFixas.opcoes(pergunta)) {
             String n = Texto.normalizar(op);
-            if (n.isEmpty() || n.split(" ").length > 3 || proibida.contains(n) || marcadas.contains(op.trim())) continue;
+            if (n.isEmpty() || n.split(" ").length > 3 || proibida.contains(n) || marcadas.contains(op.trim())
+                    || RespostasFixas.PALAVRAS_COMUNS.contains(n)) continue;
             if (fonte.contains(" " + n + " ")) {
                 marcadas.add(op.trim());
                 somou = true;

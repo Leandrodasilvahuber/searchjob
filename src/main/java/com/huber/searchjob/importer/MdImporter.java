@@ -100,7 +100,7 @@ public class MdImporter {
         padrao(KvRepo.PREF, "pretensao_clt", "7000");
         padrao(KvRepo.PREF, "recencia_dias", "14");
         padrao(KvRepo.PREF, "termos", "full stack,Vue.js,Laravel,PHP,React,Node.js,backend");
-        padrao(KvRepo.PREF, "stack_proibida", ".net,csharp,kotlin,angular,nestjs obrigatorio,react native");
+        padrao(KvRepo.PREF, "stack_proibida", ".net,csharp,c#,dotnet,delphi,cobol,kotlin,angular,nestjs obrigatorio,react native");
         padrao(KvRepo.PREF, "stacks_aceitas", com.huber.searchjob.engine.FiltroVaga.STACKS_ACEITAS_PADRAO);
         padrao(KvRepo.PREF, "excluir_titulos", "estagio,estagiario,estagiaria,jovem aprendiz,banco de talentos,junior,jr");
         padrao(KvRepo.PREF, "exigir_titulos", com.huber.searchjob.engine.FiltroVaga.EXIGIR_TITULOS_PADRAO);

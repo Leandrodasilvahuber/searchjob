@@ -33,6 +33,7 @@ public class LinkedInFullDriver extends LinkedInDriver {
     /** Na página da vaga, o botão "Candidatar-se" (site externo): abre o site da empresa e entrega para a IA. */
     @Override
     protected Optional<Desfecho> casoEspecial(WebDriver d, String corpo) {
+        fecharLembreteDeSeguranca(d, corpo);
         if (!d.getCurrentUrl().contains("linkedin.com/jobs/view")) return Optional.empty();
         WebElement botao = botaoCandidatar(d);
         if (botao == null) return Optional.empty();

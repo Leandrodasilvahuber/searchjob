@@ -70,14 +70,40 @@ public class FiltroVaga {
     }
 
     static Long maiorValor(String texto) {
-        Matcher m = REAIS.matcher(texto.toLowerCase());
+        String t = texto.toLowerCase();
+        Matcher m = REAIS.matcher(t);
         Long maior = null;
         while (m.find()) {
             long valor = Long.parseLong(m.group(1).replace(".", ""));
             if (m.group(2) != null) valor *= 1000;
-            if (valor >= 300 && (maior == null || valor > maior)) maior = valor;
+            if (valor >= 300 && !beneficio(t, m.start()) && (maior == null || valor > maior)) maior = valor;
         }
         return maior;
+    }
+
+    private static final Pattern BENEFICIO = Pattern.compile("benef[ií]cio|\\bva\\b|\\bvr\\b|vale|alimenta[cç][aã]o|refei[cç][aã]o"
+            + "|aux[ií]lio|ajuda de custo|b[oô]nus|\\bplr\\b|premia[cç][aã]o|seguro|gympass|wellhub|totalpass|flash|caju|swile|"
+            + "home office no valor|day off|anivers[aá]rio");
+    private static final Pattern SALARIO = Pattern.compile("sal[aá]rio|remunera[cç][aã]o|faixa|bolsa|pagamento|clt|\\bpj\\b|mensal bruto|bruto");
+
+    /**
+     * Valor em R$ de benefício (VA/VR, auxílio, ajuda de custo, bônus): "Benefícios: VA e VR R$ 1.600" e "ajuda de custo
+     * de R$ 500" descartavam vagas sem salário escrito. Vale o termo mais próximo antes do valor, na mesma frase.
+     */
+    static boolean beneficio(String texto, int posicaoValor) {
+        String antes = texto.substring(Math.max(0, posicaoValor - 70), posicaoValor);
+        // "R$ 1.600,00" tem ponto: corta só em ponto seguido de espaço (fim de frase)
+        int fimFrase = antes.lastIndexOf(". ");
+        antes = antes.substring(Math.max(fimFrase, Math.max(antes.lastIndexOf('\n'), antes.lastIndexOf(';'))) + 1);
+        int b = ultimo(BENEFICIO, antes);
+        return b >= 0 && b > ultimo(SALARIO, antes);
+    }
+
+    private static int ultimo(Pattern p, String s) {
+        Matcher m = p.matcher(s);
+        int i = -1;
+        while (m.find()) i = m.start();
+        return i;
     }
 
     /** Padrão de {@code stacks_aceitas}: linguagens que a IA aceita em qualquer nível, mesmo sem anos de experiência. */
@@ -136,7 +162,13 @@ public class FiltroVaga {
             + "operador,operadora,soldador,mecanico,eletricista,manutencao,montagem,tripulantes,desenvolvedor de negocios,"
             + "desenvolvedora de negocios,desenvolvimento de negocios,desenvolvedor comercial,frota,logistica,transporte,"
             + "programador de servicos,usd,dolar,professor,professora,instrutor,instrutora,trainee,suporte,supervisor,supervisora,"
-            + "civil,vendas,sales,quimico,ambiental,agronomo,seguranca do trabalho,orcamentista";
+            + "civil,vendas,sales,quimico,ambiental,agronomo,seguranca do trabalho,orcamentista,"
+            // "engenheiro"/"engineer" em exigir_titulos deixava passar dados, SRE, cloud, DevOps e QA: só vaga de dev
+            + "sre,site reliability,engenheiro de dados,engenheira de dados,engenheiro a de dados,engenharia de dados,"
+            + "data engineer,analista de dados,cientista de dados,ciencia de dados,data scientist,cloud engineer,"
+            + "engenheiro cloud,engenheiro de cloud,engenheiro devops,engenheira devops,engenheiro a devops,devops engineer,"
+            + "qa,quality assurance,tester,analista de testes,engenheiro de testes,test engineer,dba,"
+            + "infraestrutura,service desk,help desk";
 
     /**
      * Cargo fora de software, por código: a busca por "programador" traz "Programador de PCP", "Programador CAM",

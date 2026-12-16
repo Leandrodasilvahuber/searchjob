@@ -93,6 +93,12 @@ class FiltroEscolhaTest extends BaseIT {
         assertTrue(filtro.motivoSalario(vaga("Dev", "", "", "A partir de R$ 5.000,00 + VR R$ 600")).isEmpty());
         assertTrue(filtro.motivoSalario(vaga("Dev", "", "", "A combinar")).isEmpty());
         assertTrue(filtro.motivoSalario(vaga("Dev", "", "", "R$ 25 por hora")).isEmpty());
+        // benefício não é salário (vagas reais do LinkedIn descartadas por engano)
+        assertTrue(filtro.motivoSalario(vaga("Dev", "", "", "Remoto Benefícios: VA e VR (Swile): R$1.600,00/mês; Assistência médica")).isEmpty());
+        assertTrue(filtro.motivoSalario(vaga("Dev", "", "", "Home Office Benefícios:  - Ajuda de custo mensal de R$500 - TotalPass")).isEmpty());
+        assertTrue(filtro.motivoSalario(vaga("Dev", "", "", "Vale alimentação e refeição no cartão Sólides Benefícios com mais de R$ 1.200,00 mensais")).isEmpty());
+        assertTrue(filtro.motivoSalario(vaga("Dev", "", "", "Benefícios: VR. Salário: R$ 1.500,00")).isPresent(), "salário depois do benefício conta");
+        assertTrue(filtro.motivoSalario(vaga("Dev", "", "", "Salário de R$ 1.500 + VR de R$ 800")).isPresent());
     }
 
     @Test

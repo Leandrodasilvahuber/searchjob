@@ -39,7 +39,10 @@ public class RespostasFixas {
     record Tecnologia(String nome, List<String> nomes, int anos) {}
 
     private static final Pattern DESDE = Pattern.compile("(?i)^(.+?)\\s+desde\\s+(\\d{4})$");
-    private static final Pattern FIXO = Pattern.compile("(?i)^(.+?)\\s*:\\s*(\\d+)(\\s*anos?)?$");
+    // aceita "Java: mais de 4 anos (N2, SPOT)" e "Python: 0 profissional (projetos próprios)": antes essas entradas eram
+    // ignoradas e a pergunta de anos de Java/Python ia para a IA
+    private static final Pattern FIXO = Pattern.compile(
+            "(?i)^([^:(]+?)\\s*:\\s*(?:mais de\\s+|cerca de\\s+|\\+\\s*)?(\\d+)\\+?(\\s*anos?)?(\\s+profissiona(?:l|is))?(\\s*\\(.*\\))?$");
 
     /** Lê {@code anos_por_tecnologia}; entradas fora do formato são ignoradas. */
     static List<Tecnologia> tecnologias(String tabela, int anoAtual) {
@@ -81,11 +84,22 @@ public class RespostasFixas {
      * @param contextoVaga primeira linha "VAGA: Empresa — Cargo (local, modalidade)" e a descrição
      */
     public Optional<String> responder(String pergunta, String contextoVaga) {
+        return responder(pergunta, contextoVaga, null);
+    }
+
+    /** @param portal portal em que a vaga foi achada (responde "onde soube da vaga"); null quando não se sabe */
+    public Optional<String> responder(String pergunta, String contextoVaga, String portal) {
         String q = semOpcoes(pergunta);
         String n = " " + Texto.normalizar(q) + " ";
         List<String> opcoes = opcoes(pergunta);
-        if (pergunta.startsWith(Checkboxes.MARCADOR)) return Optional.empty(); // múltipla escolha fica com a IA
+        // checkbox só com Sim/Não é escolha única: passa pelas regras como um radio
+        if (pergunta.startsWith(Checkboxes.MARCADOR) && !simOuNao(opcoes)) return motivosDaCandidatura(n, opcoes); // o resto fica com a IA
+        Optional<String> origem = ondeSoube(n, opcoes, portal);
+        if (origem.isPresent()) return origem;
         Optional<String> r = local(q, n, contextoVaga)
+                .or(() -> ultimoSalario(n))
+                .or(() -> opcoes.isEmpty() ? pretensao(n) : Optional.empty())
+                .or(() -> jaTrabalhouNaEmpresa(n, contextoVaga))
                 .or(() -> ciente(n))
                 .or(() -> parentesco(n))
                 .or(() -> pcd(n))
@@ -132,7 +146,7 @@ public class RespostasFixas {
 
     private static Optional<String> parentesco(String n) {
         boolean p = n.contains(" parente") || n.contains(" vinculo familiar ") || n.contains(" grau de parentesco ")
-                || n.matches(".* familiar(es)? .*(trabalh|colaborador).*");
+                || n.matches(".* familiar(es)? .*(trabalh|colaborador|empregad|funcionari|atua).*");
         return p ? Optional.of("Não tenho parentes na empresa.") : Optional.empty();
     }
 
@@ -142,9 +156,132 @@ public class RespostasFixas {
     }
 
     private static Optional<String> indicacao(String n) {
-        boolean ind = n.contains(" encaminhou ") || n.contains(" encaminhado ") || n.contains(" foi indicad")
+        boolean ind = n.matches(".* conhece (alguem|algum colaborador|alguma pessoa|pessoas?) .*(trabalh|empresa|conosco|time).*")
+                || n.contains(" encaminhou ") || n.contains(" encaminhado ") || n.contains(" foi indicad")
                 || n.contains(" indicacao de ") || n.contains(" quem te indicou ") || n.contains(" quem indicou ");
         return ind ? Optional.of("Ninguém me indicou.") : Optional.empty();
+    }
+
+    /**
+     * "Você já trabalhou no Grupo X?": não, a menos que a empresa da vaga seja uma das {@code areas_de_atuacao} (onde
+     * ele trabalhou). A IA levava mais de um minuto para responder isto e às vezes marcava "Sim".
+     */
+    private Optional<String> jaTrabalhouNaEmpresa(String n, String contextoVaga) {
+        if (n.contains(" parente") || n.contains(" familiar")) return Optional.empty();
+        String empresa = Texto.normalizar(empresaDaVaga(contextoVaga));
+        List<String> nomes = java.util.Arrays.stream(empresa.split(" ")).filter(p -> p.length() >= 4).toList();
+        boolean trabalhou = n.matches(".* (trabalhou|atuou|foi colaborador[a]?|foi funcionari[oa]|prestou servico[s]?) .*");
+        boolean daEmpresa = n.matches(".* (conosco|aqui|com a gente|nesta empresa|nessa empresa|na empresa|no grupo|na companhia) .*")
+                || nomes.stream().anyMatch(p -> n.contains(" " + p + " "));
+        boolean ex = n.contains(" ex colaborador") || n.contains(" ex funcionari");
+        if (!(trabalhou && daEmpresa) && !(ex && daEmpresa)) return Optional.empty();
+        String ondeTrabalhou = Texto.normalizar(kv.get(KvRepo.DADO, CvContexto.AREAS, CvContexto.AREAS_PADRAO));
+        for (String palavra : nomes) if (Texto.contemPalavra(ondeTrabalhou, palavra)) return Optional.empty();
+        return Optional.of("Não.");
+    }
+
+    /**
+     * Pretensão/expectativa salarial em campo aberto: CLT pelo padrão ({@code pretensao_clt}), PJ quando a pergunta só
+     * fala de PJ e as duas quando pede as duas. A IA free alternava entre 6.000 e 8.000 para a mesma pergunta.
+     */
+    private Optional<String> pretensao(String n) {
+        boolean pede = n.contains(" pretens") || n.matches(".* expectativa (salarial|de salario|de remuneracao).*");
+        if (!pede || n.contains(" hora ") || n.contains(" compativel ") || n.contains(" esta de acordo ")) return Optional.empty();
+        String clt = kv.get(KvRepo.PREF, "pretensao_clt", "6000");
+        String pj = kv.get(KvRepo.PREF, "pretensao_pj", "8000");
+        boolean falaPj = n.contains(" pj ") || n.contains(" cooperado ") || n.contains(" pessoa juridica ");
+        boolean falaClt = n.contains(" clt ");
+        if (falaPj && falaClt) return Optional.of("CLT: R$ " + milhar(clt) + " / PJ: R$ " + milhar(pj));
+        return Optional.of((falaPj ? pj : clt).trim()); // sem ponto: campo numérico do LinkedIn recusa "6.000"
+    }
+
+    /** "6000" → "6.000" (já formatado ou não numérico: como está). */
+    static String milhar(String valor) {
+        String v = valor.trim();
+        if (!v.matches("\\d{4,}")) return v;
+        return String.format(java.util.Locale.forLanguageTag("pt-BR"), "%,d", Long.parseLong(v));
+    }
+
+    /** Dado fixo com o último salário/remuneração atual; vazio mantém a pergunta em Pendências. */
+    public static final String ULTIMO_SALARIO = "ultimo_salario";
+
+    /**
+     * "Último salário", "remuneração atual", "salário atual ou o último": cada redação nova virava pendência e parava a
+     * busca, embora a resposta seja sempre a mesma. Pretensão e expectativa não entram aqui.
+     */
+    private Optional<String> ultimoSalario(String n) {
+        boolean atual = n.matches(".* (salario|remuneracao|faixa salarial|pacote)( \\w+){0,3} (atual|ultim[oa]|anterior) .*")
+                || n.matches(".* (ultim[oa]|atual) (salario|remuneracao|faixa salarial|pacote) .*")
+                || n.contains(" quanto voce ganha ") || n.contains(" quanto ganha hoje ");
+        if (!atual || n.contains(" pretens") || n.contains(" expectativa")) return Optional.empty();
+        String valor = kv.get(KvRepo.DADO, ULTIMO_SALARIO, "").trim();
+        return valor.isEmpty() ? Optional.empty() : Optional.of(valor);
+    }
+
+    /** Opções que não são tecnologia nem fato do CV: nunca se marcam só por aparecerem no texto do currículo. */
+    static final java.util.Set<String> PALAVRAS_COMUNS = java.util.Set.of("sim", "nao", "yes", "no", "outro", "outros",
+            "outra", "outras", "nenhum", "nenhuma", "todos", "todas", "talvez", "prefiro nao informar");
+
+    /** Opções do tipo Sim/Não (com ou sem complemento: "Sim, como efetivo", "Não"). */
+    static boolean simOuNao(List<String> opcoes) {
+        if (opcoes.size() < 2) return false;
+        boolean sim = false;
+        boolean nao = false;
+        for (String op : opcoes) {
+            String o = Texto.normalizar(op);
+            if (o.startsWith("sim") || o.equals("yes")) sim = true;
+            else if (o.startsWith("nao") || o.equals("no")) nao = true;
+            else return false;
+        }
+        return sim && nao;
+    }
+
+    /** "VAGA: Empresa — Cargo (local)" → "Empresa". */
+    static String empresaDaVaga(String contextoVaga) {
+        String l = primeiraLinha(contextoVaga).replaceFirst("^VAGA:\\s*", "");
+        int i = l.indexOf(" — ");
+        return i < 0 ? "" : l.substring(0, i);
+    }
+
+    /**
+     * "Onde/como você soube da vaga?": o portal em que o robô achou a vaga. Com opções, a que cita o portal; se nenhuma
+     * cita, LinkedIn (o perfil está lá) e por fim "Outro". Sem portal conhecido, fica com o fluxo normal.
+     */
+    static Optional<String> ondeSoube(String n, List<String> opcoes, String portal) {
+        boolean pergunta = n.matches(".* (onde|como|por onde|atraves de que|por qual meio|qual (canal|meio)) (voce |vc )?"
+                + "(encontrou|viu|conheceu|soube|ficou sabendo|chegou|tomou conhecimento|teve conhecimento).*")
+                || n.contains(" como soube ") || n.contains(" fonte de recrutamento ") || n.contains(" como chegou ate ");
+        if (!pergunta || portal == null || portal.isBlank()) return Optional.empty();
+        if (opcoes.isEmpty() || opcoes.equals(List.of("Sem opções"))) return Optional.of(portal);
+        for (String alvo : List.of(portal, "linkedin"))
+            for (String op : opcoes) if (Texto.contemPalavra(op, alvo)) return Optional.of(op);
+        for (String op : opcoes) {
+            String o = Texto.normalizar(op);
+            if (o.startsWith("outro") || o.startsWith("outra")) return Optional.of(op);
+        }
+        return Optional.empty();
+    }
+
+    private static final List<String> MOTIVOS = List.of("crescimento profissional", "desenvolvimento profissional",
+            "inovacao", "tecnologia", "desafio", "carreira", "aprendizado");
+
+    /**
+     * Múltipla escolha "o que influenciou/motivou a sua candidatura": crescimento e inovação, nunca salário ou
+     * benefícios (a IA marcava "Remuneração / benefícios").
+     */
+    static Optional<String> motivosDaCandidatura(String n, List<String> opcoes) {
+        boolean pergunta = (n.contains(" fatores ") || n.contains(" motivo") || n.contains(" motivou ") || n.contains(" influenci")
+                || n.contains(" atraiu ") || n.contains(" chamou sua atencao ")) && (n.contains(" candidat") || n.contains(" vaga ")
+                || n.contains(" empresa "));
+        if (!pergunta) return Optional.empty();
+        List<String> marcadas = new ArrayList<>();
+        for (String op : opcoes) {
+            String o = " " + Texto.normalizar(op) + " ";
+            if (o.contains(" remuneracao ") || o.contains(" salario ") || o.contains(" beneficio")) continue;
+            if (MOTIVOS.stream().anyMatch(m -> o.contains(" " + m))) marcadas.add(op);
+            if (marcadas.size() == 2) break;
+        }
+        return marcadas.isEmpty() ? Optional.empty() : Optional.of(String.join(" | ", marcadas));
     }
 
     private Optional<String> inicio(String n) {

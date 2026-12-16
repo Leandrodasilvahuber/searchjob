@@ -112,4 +112,69 @@ class RespostasFixasTest {
         assertEquals("sp", Localidade.estado("SP"));
         assertEquals(null, Localidade.estado("Se você tem disponibilidade para trabalhar"), "\"se\" solto é palavra");
     }
+
+    private static final String GB = "VAGA: Grupo Boticário — Dev Fullstack Java (Brasil, remoto)\nJava";
+
+    @Test
+    void jaTrabalhouNaEmpresaDaVagaEhNao() {
+        assertEquals(Optional.of("Não"), r("1. Você já trabalhou no Grupo Boticário? [opções: Não | Sim, como efetivo | Sim, como temporário]", GB));
+        assertEquals(Optional.of("Não."), r("Já trabalhou conosco anteriormente?", GB));
+        assertFalse(r("Você já trabalhou em projetos com Kafka?", GB).isPresent(), "não é sobre a empresa");
+        assertFalse(r("Você já trabalhou com microsserviços?", GB).isPresent());
+    }
+
+    @Test
+    void ondeSoubeDaVagaEhOPortal() {
+        assertEquals(Optional.of("Gupy"), fixas.responder("Onde você encontrou essa vaga? (Opcional)", GB, "Gupy"));
+        assertEquals(Optional.of("LinkedIn"), fixas.responder("Como soube da vaga? [opções: Glassdoor | Indeed | LinkedIn | Outro]", GB, "Gupy"));
+        assertEquals(Optional.of("Portal Gupy"), fixas.responder("Como você ficou sabendo da vaga? [opções: Indicação | LinkedIn | Portal Gupy]", GB, "Gupy"));
+        assertFalse(fixas.responder("Onde você encontrou essa vaga?", GB, null).isPresent(), "sem portal, segue o fluxo");
+    }
+
+    @Test
+    void motivosDaCandidaturaNaoSaoSalario() {
+        String p = Checkboxes.MARCADOR + "7. Quais foram os principais fatores que influenciaram a sua candidatura nesta vaga? [opções: "
+                + "Crescimento profissional | Cultura organizacional | Empresa que foca em inovação, empreendedorismo e excelência"
+                + " | Outros | Remuneração / benefícios]";
+        assertEquals(Optional.of("Crescimento profissional | Empresa que foca em inovação, empreendedorismo e excelência"), r(p, GB));
+        assertFalse(r(Checkboxes.MARCADOR + "Quais linguagens você domina? [opções: Java | PHP]", GB).isPresent());
+    }
+
+    @Test
+    void ultimoSalarioVemDosDadosFixos() {
+        KvRepo kv = mock(KvRepo.class);
+        when(kv.get(anyString(), anyString(), anyString())).thenAnswer(i -> i.getArgument(2));
+        when(kv.get(eq(KvRepo.DADO), eq(RespostasFixas.ULTIMO_SALARIO), anyString())).thenReturn("8000");
+        RespostasFixas f = new RespostasFixas(kv);
+        for (String p : List.of("5. Último Salario  *", "Qual a sua última / atual remuneração?", "Qual o seu salario atual ou o ultimo?",
+                "1. Qual sua última faixa salarial?"))
+            assertEquals(Optional.of("8000"), f.responder(p, GB), p);
+        assertEquals(Optional.of("6000"), f.responder("Qual a sua pretensão salarial?", GB), "pretensão não é o último salário");
+        assertFalse(r("5. Último Salario", GB).isPresent(), "sem o dado fixo, continua com você");
+    }
+
+    @Test
+    void familiarOuConhecidoEmCheckboxSimNaoMarcaSoNao() {
+        String m = Checkboxes.MARCADOR;
+        assertEquals(Optional.of("Não"), r(m + "1. Você tem algum familiar atualmente empregado pela Funcional? [opções: Não | Sim]", GB));
+        assertEquals(Optional.of("Não"), r(m + "2. Conhece alguém que trabalhe conosco? [opções: Não | Sim]", GB));
+        assertTrue(RespostasFixas.simOuNao(List.of("Não", "Sim, como efetivo")));
+        assertFalse(RespostasFixas.simOuNao(List.of("Java", "Não")));
+    }
+
+    @Test
+    void pretensaoPeloPadraoClt() {
+        assertEquals(Optional.of("6000"), r("6. Pretensão Salarial  *", GB));
+        assertEquals(Optional.of("8000"), r("Qual sua pretensão salarial no modelo PJ?", GB));
+        assertEquals(Optional.of("CLT: R$ 6.000 / PJ: R$ 8.000"), r("Qual a sua pretensão salarial CLT e PJ?", GB));
+        assertFalse(r("Qual a sua pretensão hora de remuneração como PJ?", GB).isPresent());
+        assertFalse(r("Pretensão Salarial [opções: Até R$ 3.000,00 | R$ 6.000,00 a R$ 7.000,00]", GB).isPresent());
+    }
+
+    @Test
+    void tabelaDeAnosAceitaMaisDeEProfissional() {
+        var t = RespostasFixas.tecnologias("Java: mais de 4 anos (N2, SPOT, Data Cempro); Python: 0 profissional (usado em projetos próprios);"
+                + " Go/Golang: 0 profissional (projeto próprio Maya); PostgreSQL e DynamoDB em projetos próprios na AWS; Docker: 8 anos", 2026);
+        assertEquals(List.of("Java:4", "Python:0", "Go:0", "Docker:8"), t.stream().map(x -> x.nome() + ":" + x.anos()).toList());
+    }
 }

@@ -32,7 +32,10 @@ class FiltroCargoTest {
                 "Professor(a) de Programação - Técnico em Desenvolvimento de Sistemas", "Analista de Suporte N1/N2",
                 "SUPERVISOR DE SERVIÇOS PROGRAMAÇÃO ", "Desenvolvedor .NET Sênior",
                 "Senior C# Developer", "Software Engineer (USD-based pay)"," Futures | Programa de Trainee da Softplan",
-                "ENGENHEIRO CIVIL - ORÇAMENTISTA", "Engenheiro de vendas - Automação Industrial", "Sales Engineer"})
+                "ENGENHEIRO CIVIL - ORÇAMENTISTA", "Engenheiro de vendas - Automação Industrial", "Sales Engineer",
+                // passavam por "engenheiro"/"engineer" e foram enviadas: só vaga de dev
+                "Engenheiro de Dados Sênior", "SRE Engineer - REMOTO", "Engenheiro SRE Sênior / DevOps", "Senior Cloud Engineer (AWS)",
+                "Engenheiro(a) DevOps Sênior", "Analista de Dados Sênior", "Engenheiro de QA Pleno", "Pessoa Desenvolvedora BackEnd C# Especialista I"})
             assertTrue(f.motivoCargo(vaga(c)).isPresent(), c);
     }
 
