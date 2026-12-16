@@ -122,7 +122,7 @@ public class RespostasFixas {
             " reloca", " realoca", " residir ", " deslocamento ", " deslocar ", " hibrid", " escritorio ", " metro ",
             " proximo a", " proximo ao ", " na cidade ", " ir ate "};
 
-    /** Presencial, híbrido ou mudança: aceita só nos estados das Preferências; sem estado claro, não decide. */
+    /** Presencial, híbrido ou mudança: aceita só nos estados das Preferências (mudança, só onde aceita presencial); sem estado claro, não decide. */
     private Optional<String> local(String q, String n, String contextoVaga) {
         boolean fala = false;
         for (String k : LOCAL) fala |= n.contains(k);
@@ -132,9 +132,12 @@ public class RespostasFixas {
         if (uf == null) return Optional.empty();
         boolean hibrido = n.contains(" hibrid") || Texto.normalizar(linhaVaga).contains("hibrid");
         boolean mudanca = n.contains(" mudanca ") || n.contains(" mudar ") || n.contains(" reloca") || n.contains(" realoca");
-        if (Localidade.de(kv).aceita(uf, hibrido) && !mudanca) return Optional.of("Sim.");
-        return Optional.of(mudanca ? "Não tenho disponibilidade para mudança. Topo trabalhar remoto."
-                : "Não. Para essa região só consigo trabalhar remoto.");
+        Localidade regiao = Localidade.de(kv);
+        // mudança só para onde aceita presencial: aceitar presencial num estado já supõe ir morar lá
+        if (mudanca) return Optional.of(regiao.aceita(uf, false) ? "Sim, tenho disponibilidade para mudança."
+                : "Não tenho disponibilidade para mudança. Topo trabalhar remoto.");
+        if (regiao.aceita(uf, hibrido)) return Optional.of("Sim.");
+        return Optional.of("Não. Para essa região só consigo trabalhar remoto.");
     }
 
     private static Optional<String> ciente(String n) {

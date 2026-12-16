@@ -53,6 +53,14 @@ class RespostasFixasTest {
     }
 
     @Test
+    void mudancaSoParaRegiaoAceita() {
+        assertEquals("Sim, tenho disponibilidade para mudança.",
+                r("Você tem disponibilidade de mudança para Fortaleza?", "VAGA: Acme — Dev PHP (Fortaleza, CE, presencial)\nPHP")
+                        .orElseThrow());
+        assertTrue(r("Você tem disponibilidade de mudança para Curitiba/PR?", REMOTO).orElseThrow().startsWith("Não"));
+    }
+
+    @Test
     void semEstadoClaroOuRemotoNaoDecide() {
         assertTrue(r("Tem disponibilidade para trabalho presencial?", "VAGA: Acme — Dev (Brasil, )").isEmpty());
         assertTrue(r("Tem disponibilidade para trabalho remoto?", SP).isEmpty());
